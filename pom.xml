@@ -27,6 +27,8 @@
         <kotlin-logging.version>8.0.6</kotlin-logging.version>
         <mockk.version>1.14.12</mockk.version>
         <ktlint-maven-plugin.version>3.7.1</ktlint-maven-plugin.version>
+        <!-- Same version as the runtime Hibernate brings, so there is only one ANTLR runtime. -->
+        <antlr4.version>4.13.2</antlr4.version>
         <!-- Set by the JaCoCo agents; empty when JaCoCo is skipped (-Djacoco.skip=true). -->
         <surefireJacocoAgent/>
         <failsafeJacocoAgent/>
@@ -147,6 +149,12 @@
             <artifactId>java-diff-utils</artifactId>
             <version>${java-diff-utils.version}</version>
         </dependency>
+        <!-- SpecTest verification specs: parser generated from src/main/antlr4 -->
+        <dependency>
+            <groupId>org.antlr</groupId>
+            <artifactId>antlr4-runtime</artifactId>
+            <version>${antlr4.version}</version>
+        </dependency>
 
         <!-- MCP server for agents (read-only tools, streamable HTTP) -->
         <dependency>
@@ -233,6 +241,25 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!--
+              SpecTest lexer and parser (Java) from src/main/antlr4; the package follows the directory. Kotlin
+              compiles against the generated sources, javac compiles them.
+            -->
+            <plugin>
+                <groupId>org.antlr</groupId>
+                <artifactId>antlr4-maven-plugin</artifactId>
+                <version>${antlr4.version}</version>
+                <configuration>
+                    <listener>false</listener>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>antlr4</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.jetbrains.kotlin</groupId>

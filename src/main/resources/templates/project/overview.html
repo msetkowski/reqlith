@@ -158,6 +158,18 @@
                             <span class="value" th:classappend="${brokenLinks.size() > 0} ? 'bad'" th:text="${brokenLinks.size()}">0</span>
                         </div>
                         <div class="xs muted" th:each="b : ${brokenLinks}" th:text="|${b.first} → ${b.second.toKey}|">FR-01 → SC-09</div>
+                        <th:block th:if="${unverified != null}">
+                            <div class="metric">
+                                <span>Requirements without verification</span>
+                                <span class="value" th:classappend="${unverified.size() > 0} ? 'bad'" th:text="${unverified.size()}">0</span>
+                            </div>
+                            <div class="xs muted" th:unless="${unverified.isEmpty()}" th:text="${#strings.listJoin(unverified.![key], ', ')}">FR-01</div>
+                            <div class="metric">
+                                <a th:href="@{/p/{k}/verification(k=${project.key})}">Verification specs needing attention</a>
+                                <span class="value" th:classappend="${specsNeedingAttention.size() > 0} ? 'bad'" th:text="${specsNeedingAttention.size()}">0</span>
+                            </div>
+                            <div class="xs muted" th:unless="${specsNeedingAttention.isEmpty()}" th:text="${#strings.listJoin(specsNeedingAttention, ', ')}">VS-01</div>
+                        </th:block>
                         <div class="metric">
                             <span>Open review suggestions</span>
                             <span class="value" th:classappend="${openSuggestions.size() > 0} ? 'bad'" th:text="${openSuggestions.size()}">0</span>

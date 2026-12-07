@@ -73,9 +73,10 @@ class ExportController(
         @RequestParam(defaultValue = "false") traceability: Boolean,
         @RequestParam(defaultValue = "false") approvals: Boolean,
         @RequestParam(defaultValue = "false") comments: Boolean,
+        @RequestParam(defaultValue = "false") verification: Boolean,
     ): ResponseEntity<ByteArray> {
         val project = projects.get(key)
-        return file(export(project, resolve(project, version), format, ExportOptions(traceability, approvals, comments)))
+        return file(export(project, resolve(project, version), format, ExportOptions(traceability, approvals, comments, verification)))
     }
 
     /** Short, stable download links with default options: /p/KEY/v/2/prd.pdf, /p/KEY/draft/prd.md. */

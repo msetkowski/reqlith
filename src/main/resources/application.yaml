@@ -132,6 +132,9 @@ spring:
       cache:
         period: 0
 reqlith:
+  # Sample users, NFR baseline and two projects for manual testing, loaded at startup when missing (see SampleData).
+  dev:
+    sample-data: ${REQLITH_SAMPLE_DATA:true}
   base-url: ${REQLITH_BASE_URL:http://localhost:8080}
   mcp:
     datasource:

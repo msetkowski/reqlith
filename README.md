@@ -69,15 +69,23 @@ specification; development agents read exactly the version that was approved, th
   Project owners and contributors can mark single baseline requirements as not relevant for their project, with
   an optional reason (e.g. no usability baseline for an API). This is a project setting outside versions too: the
   document and the PRD then only list them as not relevant.
+- **Verification specs:** cover requirements with rules, examples (scenarios or tables of cases) and probes written
+  in SpecTest 0.5, a small language for checkable specifications. Statements, preconditions and expected outcomes
+  can also be plain sentences: a line that is not formal SpecTest is read as natural language. Edit specs in a form
+  per section or as text with live checking of syntax and static rules. A spec lists the requirements it verifies
+  once, on its spec line (`covers FR-01, FR-02`). Specs always refer to the latest working copy: when a covered
+  requirement changes, the spec shows the change until someone dismisses it. A coverage matrix shows which specs
+  cover which requirements.
 - **Whole-project review:** reviewers accept, request changes or reject a frozen candidate, and can suggest
   wording on any element. Authors apply or dismiss suggestions afterwards.
 - **Immutable versions:** approval turns the candidate into `v1`, `v2`, … A database trigger keeps approved
   versions from ever changing. Any two versions, or a version and the working copy, can be compared word by word.
-- **Single-document PRD export:** Markdown or PDF, with traceability matrix and approval record. PDFs are
-  printed by headless Chromium in a separate rendering service.
+- **Single-document PRD export:** Markdown or PDF, with traceability matrix and approval record, and for the
+  working copy optionally verification coverage and specs. PDFs are printed by headless Chromium in a separate
+  rendering service.
 - **Links both ways:** paste `/p/{key}/v/{n}` into JIRA or ADO (it never changes), and attach JIRA, ADO or
   other links to the project, a version or a single element.
-- **Read-only MCP server:** ten tools for agents, approved content by default, personal access tokens or
+- **Read-only MCP server:** thirteen tools for agents, approved content by default, personal access tokens or
   OAuth, and an access log of every call.
 - **Enterprise basics:** OAuth 2 / OIDC sign-in, MS SQL Server with Flyway, Kubernetes probes, Prometheus
   metrics and correlated logs. All JavaScript and fonts are bundled, with no CDN.
@@ -116,12 +124,12 @@ flowchart LR
     APP -- "HTML → PDF" --> R[Gotenberg<br/>headless Chromium]
 ```
 
-- **Server-side rendering:** Spring MVC with Thymeleaf and HTMX, plus two small JavaScript islands (editor
-  toolbar and Mermaid). The same Markdown renderer serves the preview, the read views, the PDF and MCP.
+- **Server-side rendering:** Spring MVC with Thymeleaf and HTMX, plus small JavaScript islands (Markdown
+  toolbar, Mermaid and the verification spec editors). The same Markdown renderer serves the preview, the read views, the PDF and MCP.
 - **Two kinds of data:** a mutable working copy, and immutable version snapshots stored as canonical JSON with
   a SHA-256 hash.
 - **Stack:** Spring Boot 4.1, Kotlin 2.3 on Java 25, Spring Security, Spring AI MCP server, MS SQL Server,
-  Flyway, Gotenberg and Keycloak (for local development).
+  Flyway, ANTLR 4 (SpecTest parser), Gotenberg and Keycloak (for local development).
 
 ## Quick start
 
@@ -138,11 +146,16 @@ mvnd spring-boot:run -Dspring-boot.run.profiles=local    # or: ./mvnw spring-boo
 
 Open <http://localhost:8080> and sign in as `owner1` / `password`.
 
+The `local` profile loads sample data at startup when it is missing: an NFR baseline and two projects.
+*Online shop: cart discounts and shipping* is approved as v1 with a change after it, and has a verification spec
+that shows the change. *Payment status API* is a draft that marks the usability and accessibility baseline as not
+relevant. Turn it off with `REQLITH_SAMPLE_DATA=false`.
+
 | Test user | Use it for |
 |---|---|
-| `owner1` | owner of the sample project |
-| `owner2`, `contrib1` | second owner, contributor |
-| `reviewer1`, `reviewer2` | reviewers |
+| `owner1` | owner of the online shop sample project |
+| `owner2`, `contrib1` | owner of the payment API sample project, contributor to both |
+| `reviewer1`, `reviewer2` | reviewers (both approved the online shop v1) |
 | `viewer1` | read-only user |
 | `architect1` | architect: maintains the NFR baseline |
 
@@ -240,11 +253,12 @@ agents that assess requirements, suggest improvements or build a backlog with th
 | `get_prd` | the whole specification as one Markdown PRD, including the NFR baseline |
 | `search_requirements` | elements by type, tag or text, plus matching baseline NFRs (project `baseline`) |
 | `get_requirement` | one element with traceability and external links; `BL-` keys work with any project |
-| `get_traceability` | BR → SR → FR/NFR → scenario graph, with its gaps |
+| `get_traceability` | BR → SR → FR/NFR → scenario graph, with its gaps and the verification specs' coverage |
 | `list_versions`, `diff_versions` | version history and unified diffs |
 | `get_review_status` | reviewers, decisions, open suggestions |
 | `get_external_links`, `list_roles` | JIRA / ADO references, shared roles |
 | `list_baseline_requirements` | the NFR baseline, optionally by category or text |
+| `list_verification_specs`, `get_verification_spec` | verification specs (SpecTest text, problems, covered and changed requirements) |
 
 - **Approved by default:** tools return the latest approved version unless `version` is `"2"`, `"3-rc1"` or
   `"draft"`, so agents never build on unreviewed work by accident.
@@ -307,6 +321,7 @@ src/main/kotlin/io/reqlith
 ├── config        Spring configuration: security (web UI and /mcp), properties, MCP read-only database, logging
 ├── controller    MVC controllers, MCP tools, view helpers
 ├── service       business logic: projects, elements, roles, reviews, versions, snapshots, diff, export, markdown
+├── spectest      SpecTest 0.5 language: parser (ANTLR grammars in src/main/antlr4), static rules, formatter, highlighter
 ├── repository    Spring Data repositories and JDBC access (key counter, export cache, MCP read model, access log)
 ├── model
 │   ├── entity    JPA entities and their enums

@@ -16,6 +16,7 @@ import io.reqlith.service.ReferenceResolver
 import io.reqlith.service.ReviewService
 import io.reqlith.service.SnapshotCodec
 import io.reqlith.service.UserService
+import io.reqlith.service.VerificationService
 import io.reqlith.service.VersionService
 import org.springframework.stereotype.Component
 import org.springframework.ui.Model
@@ -32,6 +33,7 @@ class ProjectViewSupport(
     private val reviews: ReviewService,
     private val codec: SnapshotCodec,
     private val baseline: BaselineService,
+    private val verification: VerificationService,
 ) {
     fun populate(model: Model, project: Project, user: CurrentUser, document: ProjectDocument, active: String) {
         val role = access.roleOf(project, user)
@@ -60,6 +62,7 @@ class ProjectViewSupport(
         model.addAttribute("stateClass", state.second)
         model.addAttribute("openReview", versions.openCandidate(project))
         model.addAttribute("openSuggestionCount", reviews.openSuggestions(project).size)
+        model.addAttribute("verificationCount", verification.count(project))
     }
 
     /**

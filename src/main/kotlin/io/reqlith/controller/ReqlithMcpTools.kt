@@ -16,19 +16,25 @@ import io.reqlith.model.dto.ItemChange
 import io.reqlith.model.dto.LinkRow
 import io.reqlith.model.dto.McpPrincipal
 import io.reqlith.model.dto.PrdInput
+import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.dto.ProjectRow
 import io.reqlith.model.dto.ProjectSummary
+import io.reqlith.model.dto.RequirementChangeOut
 import io.reqlith.model.dto.RequirementDetail
 import io.reqlith.model.dto.RequirementHit
 import io.reqlith.model.dto.ReviewNote
 import io.reqlith.model.dto.ReviewStatus
 import io.reqlith.model.dto.ReviewerDecision
 import io.reqlith.model.dto.RoleRow
+import io.reqlith.model.dto.SpecProblem
 import io.reqlith.model.dto.SuggestionOut
 import io.reqlith.model.dto.TraceEdge
 import io.reqlith.model.dto.TraceLinkOut
 import io.reqlith.model.dto.TraceNode
+import io.reqlith.model.dto.TraceVerification
 import io.reqlith.model.dto.Traceability
+import io.reqlith.model.dto.VerificationSpecDetail
+import io.reqlith.model.dto.VerificationSpecSummary
 import io.reqlith.model.dto.VersionDiff
 import io.reqlith.model.dto.VersionRow
 import io.reqlith.model.dto.VersionSummary
@@ -37,8 +43,14 @@ import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.Suggestion
 import io.reqlith.repository.McpAccessLog
 import io.reqlith.repository.McpReadModel
+import io.reqlith.service.CoverageColumn
 import io.reqlith.service.PrdMarkdownWriter
 import io.reqlith.service.ProjectDiff
+import io.reqlith.service.VerificationCoverage
+import io.reqlith.service.VerificationLinks
+import io.reqlith.spectest.CheckRules
+import io.reqlith.spectest.ProbeSection
+import io.reqlith.spectest.SpecTest
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
 import org.springframework.ai.mcp.annotation.context.McpSyncRequestContext
@@ -223,7 +235,8 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
     @McpTool(
         name = "get_traceability",
         description = "Traceability graph of a project (BR → SR → FR/NFR → scenarios, risks, dependencies, roles, " +
-            "and baseline NFRs it links to) with gaps: functional requirements without a scenario and broken links.",
+            "and baseline NFRs it links to) with gaps: functional requirements without a scenario and broken links; " +
+            "also which current verification specs cover each requirement.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
     fun getTraceability(
@@ -237,6 +250,7 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         val (document, label) = doc
         val targets = document.elements.flatMap { e -> e.links.map { it.toKey } }.toSet()
         val baseline = read.baseline()
+        val coverage = coverage(p, document)
         Traceability(
             project = p.key,
             version = label,
@@ -245,6 +259,62 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
             edges = document.elements.flatMap { e -> e.links.map { TraceEdge(e.key, it.kind.label, it.toKey) } },
             functionalWithoutScenario = document.functionalWithoutScenario().map { it.key },
             brokenLinks = document.brokenLinks(baseline.map { it.key }.toSet()).map { TraceEdge(it.first, it.second.kind.label, it.second.toKey) },
+            verifiedBy = coverage.requirements.flatMap { r ->
+                coverage.verifiers(r.key).map { TraceVerification(r.key, it.specKey, it.specTitle) }
+            },
+            unverifiedRequirements = coverage.unverified.map { it.key },
+        )
+    }
+
+    @McpTool(
+        name = "list_verification_specs",
+        description = "Verification specs of a project: SpecTest documents (rules, examples, probes) that cover its requirements, " +
+            "with problems and requirements changed since the spec was confirmed. They always refer to the working copy and are not versioned.",
+        annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
+    )
+    fun listVerificationSpecs(@McpToolParam(description = "Project key") project: String, context: McpSyncRequestContext): List<VerificationSpecSummary> =
+        tool("list_verification_specs") {
+            val p = read.project(project)
+            audit(context, "list_verification_specs", p.key, emptyMap())
+            val document = read.document(p, "draft").document
+            read.verificationSpecs(p).map { spec ->
+                val (analysis, covered, changes) = VerificationLinks.inspect(spec.source, spec.confirmedRequirements, document)
+                val parsed = analysis.document
+                VerificationSpecSummary(
+                    spec.key, spec.title, parsed?.rules?.size, parsed?.examples?.size, parsed?.probes?.size, covered.map { it.key },
+                    analysis.errors.size, changes.map { it.key }, spec.updatedAt, url("/p/${p.key}/verification/${spec.key}"),
+                )
+            }
+        }
+
+    @McpTool(
+        name = "get_verification_spec",
+        description = "One verification spec as SpecTest ${SpecTest.LANGUAGE_VERSION} text, with its problems, the requirements it covers " +
+            "and those changed since it was confirmed (earlier title and a diff of the description).",
+        annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
+    )
+    fun getVerificationSpec(
+        @McpToolParam(description = "Project key") project: String,
+        @McpToolParam(description = "Spec key, e.g. VS-01") key: String,
+        context: McpSyncRequestContext,
+    ): VerificationSpecDetail = tool("get_verification_spec") {
+        val p = read.project(project)
+        audit(context, "get_verification_spec", p.key, mapOf("key" to key))
+        val spec = read.verificationSpecs(p).firstOrNull { it.key.equals(key.trim(), ignoreCase = true) }
+            ?: throw ValidationException("key", "$key is not a verification spec of ${p.key}")
+        val (analysis, covered, changes) = VerificationLinks.inspect(spec.source, spec.confirmedRequirements, read.document(p, "draft").document)
+        VerificationSpecDetail(
+            project = p.key,
+            key = spec.key,
+            title = spec.title,
+            language = "SpecTest ${SpecTest.LANGUAGE_VERSION}",
+            source = spec.source,
+            problems = analysis.problems.map { SpecProblem(it.line, it.column, it.rule, it.severity.name.lowercase(), it.message) },
+            covers = covered.map { it.key },
+            changedRequirements = changes.map { c ->
+                RequirementChangeOut(c.key, c.current.title, c.confirmed?.title, unified(c.key, c.confirmed?.body, c.current.body))
+            },
+            url = url("/p/${p.key}/verification/${spec.key}"),
         )
     }
 
@@ -447,6 +517,15 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         val at = if (needle.isEmpty()) 0 else body.lowercase().indexOf(needle).coerceAtLeast(0)
         return body.substring((at - 60).coerceAtLeast(0), (at + 180).coerceAtMost(body.length))
     }
+
+    /** Current verification specs against the requirements of [document] (any version). */
+    private fun coverage(p: ProjectRow, document: ProjectDocument): VerificationCoverage = VerificationCoverage(
+        document.elements.filter { it.type in VerificationLinks.REQUIREMENT_TYPES },
+        read.verificationSpecs(p).map { spec ->
+            val (analysis, covered, changes) = VerificationLinks.inspect(spec.source, spec.confirmedRequirements, document)
+            CoverageColumn(spec.key, spec.title, covered.map { it.key }.toSet(), analysis.errors.size, changes.map { it.key }.toSet())
+        },
+    )
 
     private fun baselineType(b: BaselineRow) = "Baseline non-functional requirement · ${b.category}"
 

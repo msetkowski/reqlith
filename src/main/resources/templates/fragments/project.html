@@ -37,6 +37,16 @@
             <span class="count" th:if="${s.count != null}" th:text="${s.count}">0</span>
         </a>
     </nav>
+    <div class="sidenav-label sidenav-group">Verification</div>
+    <nav class="sections" aria-label="Verification">
+        <a th:href="@{/p/{k}/verification(k=${project.key})}" th:attr="aria-current=${active == 'verification'} ? 'page' : null">
+            <span>Verification specs</span>
+            <span class="count" th:text="${verificationCount}">2</span>
+        </a>
+        <a th:href="@{/p/{k}/verification/coverage(k=${project.key})}" th:attr="aria-current=${active == 'coverage'} ? 'page' : null">
+            <span>Coverage matrix</span>
+        </a>
+    </nav>
 </aside>
 
 <!--/* Project title block with key, state and actions. */-->

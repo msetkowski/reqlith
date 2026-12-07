@@ -7,7 +7,11 @@ import io.reqlith.model.dto.BaselineItem
 import io.reqlith.model.dto.ExportFile
 import io.reqlith.model.dto.ExportOptions
 import io.reqlith.model.dto.PrdInput
+import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.dto.ReviewNote
+import io.reqlith.model.dto.VerificationAppendix
+import io.reqlith.model.dto.VerificationSpecText
+import io.reqlith.model.dto.VerifiedRequirement
 import io.reqlith.model.entity.Project
 import io.reqlith.model.entity.ProjectVersion
 import io.reqlith.model.entity.Suggestion
@@ -36,10 +40,11 @@ class ExportService(
     private val cache: ExportCache,
     private val formats: Formats,
     private val baseline: BaselineService,
+    private val verification: VerificationService,
 ) {
     /** [version] null exports the working copy. */
     fun markdown(project: Project, version: ProjectVersion?, options: ExportOptions): ExportFile {
-        val text = PrdMarkdownWriter.write(input(project, version), options)
+        val text = PrdMarkdownWriter.write(input(project, version, options), options)
         logger.info { "PRD exported project=${project.key} version=${version?.label ?: "draft"} format=md" }
         return ExportFile("${fileName(project, version)}.md", "text/markdown; charset=UTF-8", text.toByteArray())
     }
@@ -59,7 +64,7 @@ class ExportService(
                 return ExportFile(name, "application/pdf", it)
             }
         }
-        val input = input(project, version)
+        val input = input(project, version, options)
         val html = printHtml(input, PrdMarkdownWriter.write(input, options))
         val bytes = pdf.render(html, "${project.key} · ${input.versionLabel} · ${input.document.project.title}")
         cacheKey?.let { cache.put(version.contentHash, "pdf", it, bytes) }
@@ -71,7 +76,8 @@ class ExportService(
     /** "PRD-PAY-001-v2", "PRD-PAY-001-v3-rc1" or "PRD-PAY-001-draft". */
     fun fileName(project: Project, version: ProjectVersion?): String = "PRD-" + project.key.removePrefix("PRJ-") + "-" + (version?.label ?: "draft")
 
-    private fun input(project: Project, version: ProjectVersion?): PrdInput {
+    private fun input(project: Project, version: ProjectVersion?, options: ExportOptions): PrdInput {
+        val document = version?.let(versions::document) ?: documents.fromWorkingCopy(project)
         val history = versions.history(project).filter { version == null || !it.submittedAt.isAfter(version.submittedAt) }
         val assignments = history.associateWith { reviews.assignments(it) }
         val suggestions = history.flatMap { v -> reviews.suggestions(v).map { v to it } }
@@ -82,7 +88,7 @@ class ExportService(
         )
         fun name(id: java.util.UUID) = names[id]?.displayName ?: "unknown"
         return PrdInput(
-            document = version?.let(versions::document) ?: documents.fromWorkingCopy(project),
+            document = document,
             versionLabel = version?.label ?: PrdMarkdownWriter.DRAFT,
             status = version?.status?.label ?: "Working copy",
             date = formats.dateTime(version?.closedAt ?: version?.submittedAt ?: project.updatedAt),
@@ -106,6 +112,23 @@ class ExportService(
             baseline = baseline.notRelevant(project).let { excluded ->
                 baseline.all().map { BaselineItem(it.key, it.category.label, it.title, it.bodyMd, it.key in excluded, excluded[it.key]?.reason) }
             },
+            verification = if (version == null && options.verification) verificationAppendix(project, document) else null,
+        )
+    }
+
+    /** Coverage of every requirement and the specs' text; specs refer to the working copy, so drafts only. */
+    private fun verificationAppendix(project: Project, document: ProjectDocument): VerificationAppendix {
+        val rows = verification.rows(project, document)
+        val coverage = verification.coverage(rows, document)
+        return VerificationAppendix(
+            coverage.requirements.map { r ->
+                VerifiedRequirement(
+                    r.key,
+                    r.title,
+                    coverage.verifiers(r.key).map { "${it.specKey} · ${it.specTitle}" },
+                )
+            },
+            rows.map { VerificationSpecText(it.spec.key, it.spec.title, it.spec.source, it.analysis.errors.size, it.changes.map { c -> c.key }) },
         )
     }
 

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|${spec.key} · ${spec.title}|">Verification spec</title>
+    <script th:src="@{/js/editor.js}" defer></script>
+    <script th:src="@{/js/verification.js}" defer></script>
+</head>
+<body>
+<!--/*
+  One verification spec in the text view. Model: spec, row (VerificationRow of the saved text: covered requirements and
+  their changes), source (possibly unsaved), rowVersion, gutter (line numbers), canEditSpecs, specTestVersion,
+  analysis, document, highlight (of source); optional error and saved (flash).
+*/-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <a th:href="@{/}">Projects</a>
+    <span aria-hidden="true">/</span>
+    <span th:text="${project.workspace.name}">Workspace</span>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/draft(k=${project.key})}" th:text="${project.title}">Project</a>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/verification(k=${project.key})}">Verification</a>
+    <span aria-hidden="true">/</span>
+    <span class="current" th:text="${spec.key}">VS-01</span>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <form class="stack" method="post" th:attr="data-guard=${canEditSpecs} ? '' : null"
+              th:action="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key})}">
+            <input type="hidden" name="rowVersion" th:value="${rowVersion}">
+            <section class="project-head">
+                <div class="title">
+                    <div class="row">
+                        <span class="key" th:text="${spec.key}">VS-01</span>
+                        <span class="badge" th:classappend="${analysis.isValid()} ? 'approved' : 'danger'"
+                              th:text="${analysis.isValid()} ? 'Valid' : (${analysis.errors.size() == 1} ? '1 problem' : |${analysis.errors.size()} problems|)">Valid</span>
+                    </div>
+                    <h1 class="h-sm" th:text="${spec.title}">Title</h1>
+                    <p class="summary" th:text="|Modified ${@formats.dateTime(spec.updatedAt)}|">Modified</p>
+                </div>
+                <div class="row">
+                    <div th:replace="~{:: view-switch('text')}"></div>
+                    <th:block th:if="${canEditSpecs}">
+                    <button class="btn" type="submit" name="format" value="true" title="Canonical layout: indentation, spacing, aligned tables">Format</button>
+                    <button class="btn primary" type="submit" title="Ctrl+S">Save</button>
+                    </th:block>
+                </div>
+            </section>
+            <div class="banner danger" th:if="${error}" th:text="${error.message}" role="alert">Error</div>
+            <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
+            <div th:replace="~{:: read-only}"></div>
+
+            <section class="card spec-changes" th:fragment="changes" th:unless="${row.changes.isEmpty()}" aria-label="Changed requirements">
+                <div class="card-head">
+                    <h2 class="h-sm" th:text="${row.changes.size() == 1} ? '1 covered requirement changed' : |${row.changes.size()} covered requirements changed|">Changed</h2>
+                    <button class="btn sm" type="submit" form="spec-dismiss" th:if="${canEditSpecs and row.changes.size() > 1}">Dismiss all</button>
+                </div>
+                <div class="card-body small muted">Check that this spec still verifies them. Dismiss a change once the spec is updated,
+                    or when the change does not affect it.</div>
+                <details th:each="c : ${row.changes}" th:attr="open=${row.changes.size() == 1} ? 'open' : null">
+                    <summary>
+                        <span class="mono" th:text="${c.key}">FR-01</span>
+                        <a th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${c.key})}" th:text="${c.current.title}">Title</a>
+                        <span class="badge review" th:text="${c.confirmed == null} ? 'New since saved' : 'Changed'">Changed</span>
+                        <button class="btn sm ghost" type="submit" form="spec-dismiss" name="requirement" th:value="${c.key}" th:if="${canEditSpecs}">Dismiss</button>
+                    </summary>
+                    <div class="spec-change-body">
+                        <p class="small muted" th:if="${c.confirmed == null}">The requirement was added to the project after this spec was last saved.</p>
+                        <div class="small diff-inline" th:if="${c.titleChanged}">Title: <del th:text="${c.confirmed.title}">old</del> <ins th:text="${c.current.title}">new</ins></div>
+                        <div th:unless="${c.confirmed == null}" th:replace="~{fragments/diff :: lines(${c.bodyLines})}"></div>
+                    </div>
+                </details>
+            </section>
+
+            <div class="split">
+                <section class="main card spec-editor" aria-label="SpecTest text">
+                    <div class="pane-head">
+                        <span th:text="|Text · SpecTest ${specTestVersion}| + (${canEditSpecs} ? ' · Tab inserts two spaces' : '')">Text</span>
+                        <span id="spec-indicator" class="htmx-indicator">Checking…</span>
+                    </div>
+                    <div class="spec-code">
+                        <pre class="spec-gutter" aria-hidden="true" data-spec-gutter th:text="${gutter}">1</pre>
+                        <div class="spec-layers">
+                            <pre class="spec-highlight" aria-hidden="true" data-spec-highlight th:utext="${highlight}"></pre>
+                            <th:block th:if="${canEditSpecs}">
+                                <label class="sr-only" for="source">SpecTest source</label>
+                                <textarea id="source" name="source" data-spec-editor spellcheck="false" wrap="off" autocomplete="off"
+                                          autocapitalize="off" th:text="${source}"
+                                          th:attr="hx-post=@{/p/{k}/verification/{s}/check(k=${project.key},s=${spec.key})}"
+                                          hx-trigger="input changed delay:400ms" hx-target="#spec-problems" hx-swap="outerHTML"
+                                          hx-sync="this:replace" hx-indicator="#spec-indicator"></textarea>
+                            </th:block>
+                        </div>
+                    </div>
+                </section>
+
+                <aside class="side">
+                    <section th:replace="~{:: problems}"></section>
+                    <section class="card" aria-label="Covered requirements">
+                        <div class="card-head"><h2 class="h-sm">Covers</h2><a class="small" th:href="@{/p/{k}/verification/coverage(k=${project.key})}">Coverage →</a></div>
+                        <div class="card-body small" th:if="${row.covered.isEmpty()}">
+                            <p class="muted">No requirements yet. Add <span class="mono">covers FR-01</span> to a rule, example or probe.</p>
+                        </div>
+                        <ol class="spec-outline" th:unless="${row.covered.isEmpty()}">
+                            <li th:each="r : ${row.covered}">
+                                <a class="spec-covers" th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${r.key})}">
+                                    <span class="mono xs muted" th:text="${r.key}">FR-01</span>
+                                    <span th:text="${r.title}">Title</span>
+                                    <span class="badge review" th:if="${#lists.contains(row.changes.![key], r.key)}">Changed</span>
+                                </a>
+                            </li>
+                        </ol>
+                    </section>
+                    <section th:replace="~{:: outline(oob=false)}"></section>
+                    <section class="card">
+                        <div class="card-head"><h2 class="h-sm">Layout</h2></div>
+                        <div class="card-body small spec-help">
+                            <p>Sections start at the left margin; their content is indented by 2 spaces, the lines of
+                                <span class="mono">given:</span>, <span class="mono">when:</span>, <span class="mono">expect:</span> and
+                                <span class="mono">cases:</span> by 4. Tabs are not allowed.</p>
+                            <pre class="mono xs">rule name covers FR-01:
+  a == 1
+example "Title" covers name:
+  given:
+    a = 1
+  when:
+    do something with &lt;a&gt;
+  expect:
+    b == 2 EUR within 0.01 EUR
+probe name:
+  vary a from 1 to 9 step 1
+  check rules name</pre>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+        </form>
+        <form id="spec-dismiss" th:if="${canEditSpecs}" method="post" th:action="@{/p/{k}/verification/{s}/dismiss(k=${project.key},s=${spec.key})}"></form>
+        <form th:if="${canEditSpecs}" method="post" th:action="@{/p/{k}/verification/{s}/delete(k=${project.key},s=${spec.key})}"
+              data-confirm="Delete this verification spec? Its key stays retired." onsubmit="return confirm(this.dataset.confirm)">
+            <button class="btn danger sm" type="submit" th:text="|Delete ${spec.key}|">Delete</button>
+        </form>
+    </main>
+</div>
+
+<!--/* Tells people who cannot change specs why the page is read-only. */-->
+<div class="banner info" th:fragment="read-only" th:unless="${canEditSpecs}" role="status">
+    Read only: owners and contributors of this project can change its verification specs.
+</div>
+
+<!--/* Structure | Text switch; `current` is the view shown. */-->
+<div class="row view-switch" role="group" aria-label="View" th:fragment="view-switch(current)" style="gap: 4px">
+    <a class="pill" th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key})}" th:attr="aria-current=${current == 'structure'} ? 'true' : null">Structure</a>
+    <a class="pill" th:href="@{/p/{k}/verification/{s}/text(k=${project.key},s=${spec.key})}" th:attr="aria-current=${current == 'text'} ? 'true' : null">Text</a>
+</div>
+
+<!--/* Live check result: problems (target), outline and highlighting (out of band). */-->
+<th:block th:fragment="live">
+    <section th:replace="~{:: problems}"></section>
+    <section th:replace="~{:: outline(oob=true)}"></section>
+    <template id="spec-highlight-next" hx-swap-oob="true" th:utext="${highlight}"></template>
+</th:block>
+
+<section class="card" id="spec-problems" th:fragment="problems" aria-live="polite">
+    <div class="card-head">
+        <h2 class="h-sm">Problems</h2>
+        <span class="small" th:classappend="${analysis.errors.isEmpty()} ? 'muted' : 'danger-text'"
+              th:text="${analysis.problems.isEmpty()} ? 'None' : |${analysis.problems.size()}|">0</span>
+    </div>
+    <div class="card-body small" th:if="${analysis.problems.isEmpty()}">
+        <p class="muted">Syntax and static rules S1–S10 pass.</p>
+    </div>
+    <ol class="spec-problems" th:unless="${analysis.problems.isEmpty()}">
+        <li th:each="p : ${analysis.problems}">
+            <button type="button" th:attr="data-goto-line=${p.line},data-goto-column=${p.column}">
+                <span class="mono xs muted" th:text="|${p.line}:${p.column}|">3:5</span>
+                <span class="badge" th:classappend="${p.severity.name() == 'ERROR'} ? 'danger' : 'review'"
+                      th:text="${p.rule != null} ? ${p.rule} : (${p.severity.name() == 'ERROR'} ? 'Syntax' : 'Note')">S2</span>
+                <span th:text="${p.message}">Message</span>
+            </button>
+        </li>
+    </ol>
+</section>
+
+<section class="card" id="spec-outline" th:fragment="outline(oob)" th:attr="hx-swap-oob=${oob} ? 'true' : null">
+    <div class="card-head"><h2 class="h-sm">Outline</h2></div>
+    <div class="card-body small" th:if="${document == null}">
+        <p class="muted">Shown when the text has no syntax errors.</p>
+    </div>
+    <ol class="spec-outline" th:if="${document != null}">
+        <li th:each="s : ${document.sections}">
+            <button type="button" th:attr="data-goto-line=${s.at.line},data-goto-column=1">
+                <span class="mono xs muted" th:text="${s.kind}">rule</span>
+                <span th:classappend="${s.kind == 'example'} ? '' : 'mono'" th:text="${s.name}">name</span>
+            </button>
+            <div class="xs muted mono" th:unless="${s.covers.isEmpty()}" th:text="|covers ${#strings.listJoin(s.covers.![text], ', ')}|">covers</div>
+        </li>
+    </ol>
+</section>
+</body>
+</html>

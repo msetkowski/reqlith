@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Coverage · ${project.title}|">Coverage</title>
+</head>
+<body>
+<!--/* Coverage matrix: the project's requirements against every section of every spec. Model: coverage (VerificationCoverage), canEditSpecs. */-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <a th:href="@{/}">Projects</a>
+    <span aria-hidden="true">/</span>
+    <span th:text="${project.workspace.name}">Workspace</span>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/draft(k=${project.key})}" th:text="${project.title}">Project</a>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/verification(k=${project.key})}">Verification</a>
+    <span aria-hidden="true">/</span>
+    <span class="current">Coverage</span>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <span class="key" th:text="|${project.key} · Verification|">KEY</span>
+                <h1 class="h-sm">Coverage matrix</h1>
+                <p class="summary">Which verification specs cover which requirements. A spec lists its requirements on its spec line;
+                    one requirement can be verified by several specs. Specs with syntax errors count once they are fixed.</p>
+            </div>
+            <div class="row"><a class="btn sm" th:href="@{/p/{k}/verification(k=${project.key})}">All specs</a></div>
+        </section>
+
+        <section class="card coverage" aria-label="Matrix">
+            <div class="empty" th:if="${coverage.requirements.isEmpty()}">This project has no business, stakeholder or solution requirements yet.</div>
+            <div class="table-wrap" th:unless="${coverage.requirements.isEmpty()}">
+                <table class="data">
+                    <thead>
+                    <tr>
+                        <th>Requirement</th>
+                        <th class="col" th:each="c : ${coverage.columns}" th:title="${c.specTitle}">
+                            <a class="mono" th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${c.specKey})}" th:text="${c.specKey}">VS-01</a>
+                            <div class="xs muted" th:text="${#strings.abbreviate(c.specTitle, 28)}">Title</div>
+                        </th>
+                        <th>Verified by</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${coverage.requirements}" th:with="verifiers=${coverage.verifiers(r.key)}">
+                        <td>
+                            <a class="mono" th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${r.key})}" th:text="${r.key}">FR-01</a>
+                            <div class="xs muted" th:text="${r.title}">Title</div>
+                        </td>
+                        <td class="cell" th:each="c, i : ${coverage.columns}" th:with="state=${coverage.cell(r.key, i.index)}">
+                            <span th:if="${state != null}" class="reach" th:classappend="${state.name()}" th:title="${state.label}" role="img"
+                                  th:attr="aria-label=${state.label}"></span>
+                        </td>
+                        <td>
+                            <span class="danger-text" th:if="${verifiers.isEmpty()}">Not verified</span>
+                            <span th:unless="${verifiers.isEmpty()}" th:text="${verifiers.size() == 1} ? '1 spec' : |${verifiers.size()} specs|">1 spec</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-body small muted" style="border-top: 1px solid var(--line)" th:unless="${coverage.requirements.isEmpty()}">
+                <div class="row" style="gap: 20px">
+                    <span><span class="reach COVERED" aria-hidden="true"></span> covered by the spec</span>
+                    <span><span class="reach CHANGED" aria-hidden="true"></span> covered; the requirement changed since the spec was confirmed</span>
+                    <span><span class="reach PROBLEMS" aria-hidden="true"></span> covered, but the spec has problems</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="card" th:unless="${coverage.unverified.isEmpty()}" aria-label="Gaps">
+            <div class="card-head"><h2 class="h-sm" th:text="|Not verified · ${coverage.unverified.size()}|">Not verified</h2></div>
+            <div class="table-wrap">
+                <table class="data">
+                    <tbody>
+                    <tr th:each="r : ${coverage.unverified}">
+                        <td class="mono" style="width: 1%; white-space: nowrap"><a th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${r.key})}" th:text="${r.key}">FR-01</a></td>
+                        <td th:text="${r.title}">Title</td>
+                        <td style="text-align: right" th:if="${canEditSpecs}">
+                            <form method="post" th:action="@{/p/{k}/verification(k=${project.key})}">
+                                <input type="hidden" name="title" th:value="${#strings.abbreviate(r.key + ' · ' + r.title, 300)}">
+                                <input type="hidden" name="covers" th:value="${r.key}">
+                                <button class="btn sm" type="submit" th:text="|New spec covering ${r.key}|">New spec</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+</body>
+</html>

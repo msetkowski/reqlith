@@ -5,6 +5,7 @@ import io.reqlith.model.dto.ExportOptions
 import io.reqlith.model.dto.PrdInput
 import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.entity.ElementType
+import io.reqlith.spectest.SpecTest
 
 /**
  * Writes a whole project as one PRD in Markdown. The PDF is rendered from this same text, so both
@@ -133,6 +134,35 @@ object PrdMarkdownWriter {
             appendLine()
             input.notes.forEach { appendLine("- **${it.version} · ${it.target}** (${it.author}): ${it.text.replace("\n", " ")}") }
             appendLine()
+        }
+
+        val verification = input.verification
+        if (options.verification && verification != null) {
+            appendLine("## Appendix C. Verification")
+            appendLine()
+            appendLine("_Current verification specs (SpecTest ${SpecTest.LANGUAGE_VERSION}), checked against this working copy. They are not versioned._")
+            appendLine()
+            appendLine("| Requirement | Title | Verified by |")
+            appendLine("|---|---|---|")
+            verification.requirements.forEach { r ->
+                appendLine("| `${r.key}` | ${cell(r.title)} | ${r.verifiers.joinToString("<br>") { cell(it) }.ifEmpty { "**Not verified**" }} |")
+            }
+            appendLine()
+            verification.specs.forEach { spec ->
+                appendLine("### ${spec.key} · ${spec.title}")
+                appendLine()
+                val notes = listOfNotNull(
+                    spec.problems.takeIf { it > 0 }?.let { if (it == 1) "1 problem" else "$it problems" },
+                    spec.changedRequirements.takeIf { it.isNotEmpty() }?.let { "changed since confirmed: ${it.joinToString(", ")}" },
+                )
+                if (notes.isNotEmpty()) appendLine("_${notes.joinToString(" · ")}_").also { appendLine() }
+                // A fence longer than any backtick run in the text, so the spec cannot end it.
+                val fence = "`".repeat(maxOf(3, (Regex("`+").findAll(spec.source).maxOfOrNull { it.value.length } ?: 0) + 1))
+                appendLine("${fence}spectest")
+                appendLine(spec.source.trimEnd())
+                appendLine(fence)
+                appendLine()
+            }
         }
     }.replace(Regex("\n{3,}"), "\n\n").replace("<br>", " · ")
 

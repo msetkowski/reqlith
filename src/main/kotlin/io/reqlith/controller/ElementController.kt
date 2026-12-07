@@ -18,6 +18,8 @@ import io.reqlith.service.ProjectDocumentService
 import io.reqlith.service.ProjectService
 import io.reqlith.service.ReviewService
 import io.reqlith.service.UserService
+import io.reqlith.service.VerificationLinks
+import io.reqlith.service.VerificationService
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.stereotype.Controller
 import org.springframework.ui.Model
@@ -38,6 +40,7 @@ class ElementController(
     private val links: ExternalLinkService,
     private val access: ProjectAccess,
     private val support: ProjectViewSupport,
+    private val verification: VerificationService,
 ) {
     /** One element in read mode (working copy). */
     @GetMapping("/p/{key}/e/{elementKey}")
@@ -55,6 +58,11 @@ class ElementController(
         model.addAttribute("updatedBy", users.byIds(listOf(element.updatedBy))[element.updatedBy])
         model.addAttribute("externalLinks", links.forElement(project, element.key))
         model.addAttribute("systems", LinkSystem.entries)
+        if (element.type in VerificationLinks.REQUIREMENT_TYPES) {
+            val rows = verification.rows(project, document)
+            model.addAttribute("verifiers", verification.coverage(rows, document).verifiers(element.key))
+            model.addAttribute("changedIn", rows.filter { r -> r.changes.any { it.key == element.key } }.map { it.spec.key })
+        }
         return "element/show"
     }
 

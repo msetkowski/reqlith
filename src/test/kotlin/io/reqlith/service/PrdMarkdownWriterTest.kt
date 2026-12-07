@@ -10,6 +10,9 @@ import io.reqlith.model.dto.ExportOptions
 import io.reqlith.model.dto.PrdInput
 import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.dto.ReviewNote
+import io.reqlith.model.dto.VerificationAppendix
+import io.reqlith.model.dto.VerificationSpecText
+import io.reqlith.model.dto.VerifiedRequirement
 import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.LinkKind
 import io.reqlith.model.entity.Priority
@@ -105,6 +108,32 @@ class PrdMarkdownWriterTest {
         assertContains(md, "- BL-03 · WCAG 2.1 AA (Accessibility)\n")
         assertFalse(md.contains("Down to 360 px"), "no description for requirements that do not apply")
         assertFalse(md.contains("#### BL-02"))
+    }
+
+    @Test
+    fun `the verification appendix lists coverage and the specs, only when asked for`() {
+        val appendix = VerificationAppendix(
+            listOf(
+                VerifiedRequirement("FR-01", "Refund", listOf("VS-01 rule refund", "VS-01 example Late refund (via rule)")),
+                VerifiedRequirement("FR-02", "Deadline", emptyList()),
+            ),
+            listOf(
+                VerificationSpecText(
+                    "VS-01",
+                    "Refunds",
+                    "spec \"Refunds\"\n# ```not a fence end```\nrule refund covers FR-01:\n  a == 1\n",
+                    1,
+                    listOf("FR-01"),
+                ),
+            ),
+        )
+        val md = PrdMarkdownWriter.write(input().copy(verification = appendix), ExportOptions(verification = true))
+        assertContains(md, "## Appendix C. Verification")
+        assertContains(md, "| `FR-01` | Refund | VS-01 rule refund · VS-01 example Late refund (via rule) |")
+        assertContains(md, "| `FR-02` | Deadline | **Not verified** |")
+        assertContains(md, "### VS-01 · Refunds\n\n_1 problem · changed since confirmed: FR-01_\n\n````spectest\nspec \"Refunds\"\n")
+        assertContains(md, "  a == 1\n````\n")
+        assertFalse(PrdMarkdownWriter.write(input().copy(verification = appendix), ExportOptions()).contains("Appendix C"))
     }
 
     @Test
