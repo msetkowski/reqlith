@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|${spec.key} · ${spec.title}|">Verification spec</title>
+    <script th:src="@{/js/editor.js}" defer></script>
+    <script th:src="@{/js/verification-structure.js}" defer></script>
+</head>
+<body>
+<!--/*
+  Structure view of a verification spec: an outline grouped by requirement, a form for one section (or the title and
+  intent) and its context. Model: spec, row (VerificationRow), rowVersion, canEditSpecs, fieldErrors, formErrors; when
+  the text parses also coverage (this spec only), selected (section index or null for the title and intent),
+  suggestions (key, label) for covers, operators and blank rows for the row templates; for a section form (SectionForm), section, reached, descriptions, varyValues,
+  usedBy, sectionProblems; for the title and intent headerName, headerIntent. Optional saved (flash).
+*/-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <a th:href="@{/}">Projects</a>
+    <span aria-hidden="true">/</span>
+    <span th:text="${project.workspace.name}">Workspace</span>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/draft(k=${project.key})}" th:text="${project.title}">Project</a>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/verification(k=${project.key})}">Verification</a>
+    <span aria-hidden="true">/</span>
+    <span class="current" th:text="${spec.key}">VS-01</span>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <div class="row">
+                    <span class="key" th:text="${spec.key}">VS-01</span>
+                    <span class="badge" th:classappend="${row.analysis.isValid()} ? 'approved' : 'danger'"
+                          th:text="${row.analysis.isValid()} ? 'Valid' : (${row.analysis.errors.size() == 1} ? '1 problem' : |${row.analysis.errors.size()} problems|)">Valid</span>
+                </div>
+                <h1 class="h-sm" th:text="${spec.title}">Title</h1>
+                <p class="summary" th:text="|Modified ${@formats.dateTime(spec.updatedAt)}|">Modified</p>
+            </div>
+            <div th:replace="~{verification/show :: view-switch('structure')}"></div>
+        </section>
+        <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
+        <div class="banner danger" th:unless="${fieldErrors.isEmpty() and formErrors.isEmpty()}" role="alert">Not saved: fix the marked fields.</div>
+        <section th:replace="~{verification/show :: changes}"></section>
+
+        <div class="banner danger" th:if="${row.document == null}" role="alert">
+            The text has syntax errors, so it cannot be shown as structure.
+            <a th:href="@{/p/{k}/verification/{s}/text(k=${project.key},s=${spec.key})}">Fix them in the text view →</a>
+        </div>
+
+        <div class="spec-structure" th:if="${row.document != null}">
+            <!--/* Outline: sections grouped by the requirements they reach, as in the coverage matrix. */-->
+            <aside class="card se-outline" aria-label="Sections">
+                <a class="se-spec" th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key},section='spec')}"
+                   th:attr="aria-current=${selected == null} ? 'page' : null">
+                    <span class="mono xs muted" th:text="'spec' + (${row.document.version != null} ? ' · version ' + ${row.document.version} : '')">spec</span>
+                    <span class="se-spec-title" th:text="${row.document.name}">Title</span>
+                    <span class="xs" th:text="${row.document.intent.isEmpty()} ? 'Add an intent' : |intent (${row.document.intent.size()} lines)|">intent</span>
+                </a>
+                <nav aria-label="Sections by requirement">
+                    <th:block th:each="r : ${coverage.requirements}" th:with="verifiers=${coverage.verifiers(r.key)}">
+                        <th:block th:unless="${verifiers.isEmpty()}">
+                            <div class="se-group">
+                                <span class="mono" th:text="${r.key}">FR-01</span>
+                                <span class="muted se-group-title" th:text="${r.title}">Title</span>
+                                <span class="muted" th:text="${verifiers.size()}">3</span>
+                            </div>
+                            <a class="se-item" th:each="v : ${verifiers}"
+                               th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key},section=${v.column.index})}"
+                               th:attr="aria-current=${selected == v.column.index} ? 'page' : null">
+                                <span class="se-kind" th:text="${v.column.kind}">rule</span>
+                                <span th:classappend="${v.column.kind == 'example'} ? '' : 'mono'" th:text="${v.column.section.name}">name</span>
+                                <span class="se-via" th:if="${v.reach.name() == 'VIA_RULE'}">via rule</span>
+                            </a>
+                            <span class="se-gap" th:if="${#lists.contains(coverage.withoutExample, r)}" th:text="|No example covers ${r.key}|">No example</span>
+                        </th:block>
+                    </th:block>
+                    <th:block th:unless="${coverage.unlinked.isEmpty()}">
+                        <div class="se-group"><span>Not linked to a requirement</span></div>
+                        <a class="se-item" th:each="c : ${coverage.unlinked}"
+                           th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key},section=${c.index})}"
+                           th:attr="aria-current=${selected == c.index} ? 'page' : null">
+                            <span class="se-kind" th:text="${c.kind}">rule</span>
+                            <span th:classappend="${c.kind == 'example'} ? '' : 'mono'" th:text="${c.section.name}">name</span>
+                        </a>
+                    </th:block>
+                </nav>
+                <form class="se-add" th:if="${canEditSpecs}" method="post" th:action="@{/p/{k}/verification/{s}/sections(k=${project.key},s=${spec.key})}">
+                    <button class="btn sm ghost" type="submit" name="kind" value="rule">+ Rule</button>
+                    <button class="btn sm ghost" type="submit" name="kind" value="example">+ Example</button>
+                    <button class="btn sm ghost" type="submit" name="kind" value="cases">+ Cases table</button>
+                    <button class="btn sm ghost" type="submit" name="kind" value="probe">+ Probe</button>
+                </form>
+                <a class="se-coverage" th:href="@{/p/{k}/verification/coverage(k=${project.key})}">Coverage matrix →</a>
+            </aside>
+
+            <!--/* Title and intent */-->
+            <form class="se-editor stack" th:if="${selected == null}" method="post" th:attr="data-guard=${canEditSpecs} ? '' : null"
+                  th:action="@{/p/{k}/verification/{s}/sections/spec(k=${project.key},s=${spec.key})}">
+                <input type="hidden" name="rowVersion" th:value="${rowVersion}">
+                <div class="row se-head">
+                    <span class="se-tag">spec</span>
+                    <label class="sr-only" for="se-name">Title</label>
+                    <input class="input se-title" id="se-name" name="name" th:value="${headerName}" maxlength="300" required th:readonly="${!canEditSpecs}">
+                </div>
+                <div class="field-error" th:each="e : ${fieldErrors['name']}" th:text="${e}">error</div>
+                <section class="card se-block">
+                    <div class="se-block-head"><span class="se-label">INTENT</span><span class="muted small">what this spec verifies and why, one line each</span></div>
+                    <div class="se-block-body">
+                        <label class="sr-only" for="se-intent">Intent</label>
+                        <textarea class="textarea" id="se-intent" name="intent" rows="5" th:text="${headerIntent}" th:readonly="${!canEditSpecs}"></textarea>
+                        <div class="field-error" th:each="e : ${fieldErrors['intent']}" th:text="${e}">error</div>
+                    </div>
+                </section>
+                <div class="banner danger" th:each="e : ${formErrors}" th:text="${e}" role="alert">error</div>
+                <div th:if="${canEditSpecs}"><button class="btn primary" type="submit">Save</button></div>
+            </form>
+
+            <!--/* One section */-->
+            <form class="se-editor stack" th:if="${selected != null}" method="post" th:attr="data-guard=${canEditSpecs} ? '' : null"
+                  th:action="@{/p/{k}/verification/{s}/sections/{i}(k=${project.key},s=${spec.key},i=${selected})}" th:with="kind=${form.kind}">
+                <input type="hidden" name="rowVersion" th:value="${rowVersion}">
+                <input type="hidden" name="kind" th:value="${kind}">
+                <input type="hidden" name="mode" th:if="${kind == 'example'}" th:value="${form.cases != null} ? 'cases' : 'scenario'">
+                <fieldset class="se-fieldset" th:disabled="${!canEditSpecs}">
+                <div class="row se-head">
+                    <span class="se-tag" th:text="${kind == 'example'} ? (${form.cases != null} ? 'example · cases' : 'example · scenario') : (${kind == 'rule'} ? 'rule · invariant' : 'probe')">rule</span>
+                    <label class="sr-only" for="se-name" th:text="${kind == 'example'} ? 'Title' : 'Name'">Name</label>
+                    <input class="input se-title" id="se-name" name="name" th:value="${form.name}" th:classappend="${kind == 'example'} ? '' : 'mono'"
+                           th:placeholder="${kind == 'example'} ? 'What the example shows' : 'kebab-case-name'" required>
+                </div>
+                <div class="field-error" th:each="e : ${fieldErrors['name']}" th:text="${e}">error</div>
+                <div class="row se-covers">
+                    <label class="mono tk-kw" for="se-covers">covers</label>
+                    <input class="input sm mono" id="se-covers" name="covers" th:value="${form.covers}" list="se-suggestions"
+                           placeholder="FR-01, rule-name" autocomplete="off">
+                    <datalist id="se-suggestions">
+                        <option th:each="s : ${suggestions}" th:value="${s.first}" th:text="${s.second}">FR-01</option>
+                    </datalist>
+                </div>
+                <p class="small muted" th:if="${kind == 'rule'}">A rule holds in every state that contains its paths. Statements are checked independently.</p>
+
+                <!--/* GIVEN */-->
+                <section class="card se-block" th:if="${kind != 'rule'}" aria-label="given">
+                    <div class="se-block-head"><span class="se-label">GIVEN</span>
+                        <span class="muted small" th:text="${form.cases != null} ? 'shared by every row; input columns override it' : 'initial state, one assignment per line (optional)'">initial state</span></div>
+                    <div class="se-block-body">
+                        <div class="se-rows" data-rows="given">
+                            <th:block th:each="g, i : ${form.given}">
+                                <div th:replace="~{:: given-row(${i.index}, ${g})}"></div>
+                            </th:block>
+                        </div>
+                        <button class="add" type="button" data-add-row="given">+ Assignment</button>
+                        <p class="xs muted">Values in SpecTest: <span class="mono">GOLD</span>, <span class="mono">"PL"</span>, <span class="mono">600 EUR</span>,
+                            <span class="mono">true</span>, <span class="mono">["PL", "DE"]</span>.</p>
+                    </div>
+                </section>
+
+                <!--/* WHEN */-->
+                <section class="card se-block" th:if="${kind != 'rule'}" aria-label="when">
+                    <div class="se-block-head"><span class="se-label">WHEN</span>
+                        <span class="muted small" th:text="${kind == 'probe'} ? 'actions in order, free text (optional)' : 'actions in order, free text; &lt;path&gt; inserts a value'">actions</span></div>
+                    <div class="se-block-body">
+                        <ol class="se-rows" data-rows="actions">
+                            <th:block th:each="a, i : ${form.actions}">
+                                <li th:replace="~{:: action-row(${i.index}, ${a})}"></li>
+                            </th:block>
+                        </ol>
+                        <div class="field-error" th:each="e : ${fieldErrors['actions']}" th:text="${e}">error</div>
+                        <button class="add" type="button" data-add-row="actions">+ Action</button>
+                    </div>
+                </section>
+
+                <!--/* VARY (probe) */-->
+                <section class="card se-block" th:if="${kind == 'probe'}" aria-label="vary">
+                    <div class="se-block-head"><span class="se-label">VARY</span><span class="muted small">inputs to explore</span></div>
+                    <div class="se-block-body">
+                        <div class="se-rows" data-rows="vary">
+                            <th:block th:each="v, i : ${form.vary}">
+                                <div th:replace="~{:: vary-row(${i.index}, ${v}, ${varyValues != null and i.index < varyValues.size()} ? ${varyValues[i.index]} : null)}"></div>
+                            </th:block>
+                        </div>
+                        <div class="field-error" th:each="e : ${fieldErrors['vary']}" th:text="${e}">error</div>
+                        <button class="add" type="button" data-add-row="vary">+ vary</button>
+                    </div>
+                </section>
+
+                <!--/* STATEMENTS / EXPECT / CHECK */-->
+                <section class="card se-block" th:if="${kind != 'example' or form.cases == null}"
+                         th:attr="aria-label=${kind == 'rule'} ? 'statements' : (${kind == 'probe'} ? 'check' : 'expect')">
+                    <div class="se-block-head">
+                        <span class="se-label" th:text="${kind == 'rule'} ? 'STATEMENTS' : (${kind == 'probe'} ? 'CHECK' : 'EXPECT')">EXPECT</span>
+                        <span class="muted small" th:text="${kind == 'rule'} ? 'each must hold' : (${kind == 'probe'} ? 'evaluated for every variant' : 'assertions about the state after the last action')">hint</span>
+                    </div>
+                    <div class="se-block-body">
+                        <div class="se-rows" data-rows="statements">
+                            <th:block th:each="st, i : ${form.statements}">
+                                <div th:replace="~{:: statement-row(${i.index}, ${st}, ${kind})}"></div>
+                            </th:block>
+                        </div>
+                        <div class="field-error" th:each="e : ${fieldErrors['statements']}" th:text="${e}">error</div>
+                        <div class="row" style="gap: 16px">
+                            <button class="add" type="button" data-add-row="statements" data-kind="assert" th:text="${kind == 'probe'} ? '+ check expression' : '+ Assertion'">+ Assertion</button>
+                            <button class="add" type="button" data-add-row="statements" data-kind="if" th:unless="${kind == 'probe'}">+ if / then / else</button>
+                            <button class="add" type="button" data-add-row="statements" data-kind="rules" th:if="${kind == 'probe'}">+ check rules</button>
+                        </div>
+                        <p class="xs muted" th:if="${kind == 'rule'}">Allowed here: comparisons with optional <span class="mono">within</span>, <span class="mono">in</span> /
+                            <span class="mono">not in</span>, <span class="mono">exists</span> / <span class="mono">missing</span>, arithmetic and
+                            <span class="mono">count, sum, min, max, abs, length</span>. <span class="mono">changed</span> / <span class="mono">unchanged</span>
+                            are not allowed in rules (S3).</p>
+                    </div>
+                </section>
+
+                <!--/* CASES */-->
+                <section class="card se-block" th:if="${kind == 'example' and form.cases != null}" aria-label="cases">
+                    <div class="se-block-head"><span class="se-label">CASES</span><span class="muted small">each row is one verification case</span></div>
+                    <div class="table-wrap">
+                        <table class="se-cases" data-cases>
+                            <thead>
+                            <tr>
+                                <th class="num"></th>
+                                <th class="in" th:each="c, j : ${form.cases.inputs}" th:attr="data-col=${j.index},data-side='in'">
+                                    <div class="row se-col"><input class="input sm mono" th:name="|cases.inputs[${j.index}]|" th:value="${c}" aria-label="Input column" placeholder="input.path">
+                                        <button class="se-x" type="button" data-remove-col aria-label="Remove column">×</button></div>
+                                </th>
+                                <th class="sep" aria-hidden="true"></th>
+                                <th class="out" th:each="c, j : ${form.cases.outputs}" th:attr="data-col=${j.index},data-side='out'">
+                                    <div class="row se-col"><input class="input sm mono" th:name="|cases.outputs[${j.index}]|" th:value="${c}" aria-label="Output column" placeholder="output.path">
+                                        <button class="se-x" type="button" data-remove-col aria-label="Remove column">×</button></div>
+                                </th>
+                                <th class="note">Note</th>
+                                <th></th>
+                            </tr>
+                            </thead>
+                            <tbody data-rows="cases">
+                            <tr th:each="r, ri : ${form.cases.rows}" data-row th:attr="data-index=${ri.index}">
+                                <td class="num" th:text="${ri.count}">1</td>
+                                <td th:each="v, j : ${r.inputs}" th:attr="data-col=${j.index},data-side='in'">
+                                    <input class="input sm mono" th:name="|cases.rows[${ri.index}].in[${j.index}]|" th:value="${v}" aria-label="Input value"></td>
+                                <td class="sep" aria-hidden="true"></td>
+                                <td th:each="v, j : ${r.outputs}" th:attr="data-col=${j.index},data-side='out'">
+                                    <input class="input sm mono" th:name="|cases.rows[${ri.index}].out[${j.index}]|" th:value="${v}" aria-label="Expected value"></td>
+                                <td class="note"><input class="input sm" th:name="|cases.rows[${ri.index}].note|" th:value="${r.note}" aria-label="Note"></td>
+                                <td><button class="se-x" type="button" data-remove-row aria-label="Remove row">×</button>
+                                    <div class="field-error" th:each="e : ${fieldErrors['cases.rows[' + ri.index + ']']}" th:text="${e}">error</div></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="se-block-body">
+                        <div class="field-error" th:each="e : ${fieldErrors['cases.header'] ?: fieldErrors['cases']}" th:text="${e}">error</div>
+                        <div class="row" style="gap: 16px">
+                            <button class="add" type="button" data-add-case-row>+ Row</button>
+                            <button class="add" type="button" data-add-col="in">+ Input column</button>
+                            <button class="add" type="button" data-add-col="out">+ Output column</button>
+                            <span class="xs muted" style="margin-left: auto">inputs <span class="mono">||</span> expected outputs (==) · empty or <span class="mono">*</span>: input not set, output not checked</span>
+                        </div>
+                    </div>
+                </section>
+                </fieldset>
+
+                <div class="banner danger" th:each="e : ${formErrors}" th:text="${e}" role="alert">error</div>
+                <div class="row" th:if="${canEditSpecs}">
+                    <button class="btn primary" type="submit">Save</button>
+                    <span class="xs muted">Comments inside the section are kept only on table rows; use the text view for others.</span>
+                    <button class="btn sm danger" type="submit" form="se-delete" style="margin-left: auto"
+                            th:text="${kind == 'example'} ? 'Delete example' : |Delete ${kind}|">Delete</button>
+                </div>
+
+                <!--/* Row templates for the browser (index __i__) */-->
+                <template data-template="given"><div th:replace="~{:: given-row('__i__', ${blankGiven})}"></div></template>
+                <template data-template="actions"><li th:replace="~{:: action-row('__i__', '')}"></li></template>
+                <template data-template="vary"><div th:replace="~{:: vary-row('__i__', ${blankVary}, null)}"></div></template>
+                <template data-template="statements"><div th:replace="~{:: statement-row('__i__', ${blankStatement}, ${kind})}"></div></template>
+            </form>
+
+            <!--/* Context */-->
+            <aside class="side se-context" th:if="${selected != null}">
+                <section class="card">
+                    <div class="card-head"><h2 class="h-sm">Requirements reached</h2></div>
+                    <div class="card-body small" th:if="${reached.isEmpty()}">
+                        <p class="muted">None. Add a requirement key or a rule name to <span class="mono">covers</span>.</p>
+                    </div>
+                    <div class="se-reached" th:each="p : ${reached}">
+                        <div class="row" style="gap: 6px">
+                            <a class="mono" th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${p.first.key})}" th:text="${p.first.key}">FR-01</a>
+                            <strong class="small" th:text="${p.first.title}">Title</strong>
+                            <span class="xs muted" th:if="${p.second.name() == 'VIA_RULE'}">via rule</span>
+                            <span class="badge review" th:if="${#lists.contains(row.changes.![key], p.first.key)}">Changed</span>
+                        </div>
+                        <div class="md small" th:utext="${descriptions[p.first.key]}">description</div>
+                    </div>
+                </section>
+                <section class="card" th:if="${section.kind == 'rule'}">
+                    <div class="card-head"><h2 class="h-sm">Illustrated by</h2></div>
+                    <div class="card-body small" th:if="${usedBy.isEmpty()}"><p class="muted">No example or probe covers or checks this rule yet.</p></div>
+                    <a class="se-item" th:each="c : ${usedBy}" th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key},section=${c.index})}">
+                        <span class="se-kind" th:text="${c.kind}">example</span>
+                        <span th:classappend="${c.kind == 'example'} ? '' : 'mono'" th:text="${c.section.name}">name</span>
+                    </a>
+                </section>
+                <section class="card">
+                    <div class="card-head"><h2 class="h-sm">Problems</h2>
+                        <span class="small" th:classappend="${sectionProblems.isEmpty()} ? 'muted' : 'danger-text'"
+                              th:text="${sectionProblems.isEmpty()} ? 'None' : ${sectionProblems.size()}">0</span></div>
+                    <div class="card-body small" th:if="${sectionProblems.isEmpty()}">
+                        <p class="muted" th:text="${row.analysis.problems.isEmpty()} ? 'Syntax and static rules S1–S10 pass.' : |None here; ${row.analysis.problems.size()} elsewhere in the spec.|">ok</p>
+                    </div>
+                    <ol class="spec-problems" th:unless="${sectionProblems.isEmpty()}">
+                        <li th:each="p : ${sectionProblems}" class="se-problem">
+                            <span class="badge" th:classappend="${p.severity.name() == 'ERROR'} ? 'danger' : 'review'" th:text="${p.rule ?: 'Note'}">S2</span>
+                            <span th:text="${p.message}">Message</span>
+                        </li>
+                    </ol>
+                </section>
+            </aside>
+        </div>
+        <form id="spec-dismiss" th:if="${canEditSpecs}" method="post" th:action="@{/p/{k}/verification/{s}/dismiss(k=${project.key},s=${spec.key})}"></form>
+        <form id="se-delete" th:if="${canEditSpecs and selected != null}" method="post" onsubmit="return confirm(this.dataset.confirm)"
+              th:attr="data-confirm=|Delete this ${form.kind} from the spec?|"
+              th:action="@{/p/{k}/verification/{s}/sections/{i}/delete(k=${project.key},s=${spec.key},i=${selected})}">
+            <input type="hidden" name="rowVersion" th:value="${rowVersion}">
+        </form>
+    </main>
+</div>
+
+<!--/* Row fragments; `i` is the row index (a number, or __i__ in templates). */-->
+<div class="se-row se-given" data-row th:fragment="given-row(i, g)">
+    <input class="input sm mono" th:name="|given[${i}].path|" th:value="${g.path}" aria-label="Path" placeholder="customer.tier">
+    <span class="muted" aria-hidden="true">=</span>
+    <input class="input sm mono" th:name="|given[${i}].value|" th:value="${g.value}" aria-label="Value" placeholder="GOLD">
+    <button class="se-x" type="button" data-remove-row aria-label="Remove assignment">×</button>
+    <div class="field-error" th:each="e : ${fieldErrors['given[' + i + ']']}" th:text="${e}">error</div>
+</div>
+
+<li class="se-row se-action" data-row th:fragment="action-row(i, a)">
+    <span class="se-num" aria-hidden="true"></span>
+    <input class="input sm" th:name="|actions[${i}]|" th:value="${a}" aria-label="Action" placeholder="confirm the order">
+    <button class="se-x" type="button" data-remove-row aria-label="Remove action">×</button>
+    <div class="field-error" th:each="e : ${fieldErrors['actions[' + i + ']']}" th:text="${e}">error</div>
+</li>
+
+<div class="se-row se-vary" data-row th:fragment="vary-row(i, v, values)">
+    <input class="input sm mono" th:name="|vary[${i}].path|" th:value="${v.path}" aria-label="Path" placeholder="cart.subtotal">
+    <select class="select sm" th:name="|vary[${i}].form|" data-vary-form aria-label="Form">
+        <option value="range" th:selected="${v.form == 'range'}">from … to</option>
+        <option value="around" th:selected="${v.form == 'around'}">around … by</option>
+        <option value="list" th:selected="${v.form == 'list'}">in list</option>
+    </select>
+    <span class="mono tk-kw" data-vary-a-label>from</span>
+    <input class="input sm mono" th:name="|vary[${i}].a|" th:value="${v.a}" aria-label="First value">
+    <span class="mono tk-kw" data-vary-b-label>to</span>
+    <input class="input sm mono" th:name="|vary[${i}].b|" th:value="${v.b}" data-vary-b aria-label="Second value">
+    <span class="mono tk-kw" data-vary-step>step</span>
+    <input class="input sm mono se-step" th:name="|vary[${i}].step|" th:value="${v.step}" data-vary-step aria-label="Step" placeholder="optional">
+    <button class="se-x" type="button" data-remove-row aria-label="Remove vary line">×</button>
+    <div class="se-values xs muted" th:if="${values != null}">Values (S9): <span class="mono se-value" th:each="x : ${values}" th:text="${x}">1</span></div>
+    <div class="field-error" th:each="e : ${fieldErrors['vary[' + i + ']']}" th:text="${e}">error</div>
+</div>
+
+<div class="se-row se-statement" data-row th:fragment="statement-row(i, st, kind)">
+    <select class="select sm" th:name="|statements[${i}].kind|" data-st-kind aria-label="Statement kind">
+        <option value="assert" th:selected="${st.kind == 'assert'}" th:text="${kind == 'probe'} ? 'check' : 'assert'">assert</option>
+        <option value="if" th:selected="${st.kind == 'if'}" th:unless="${kind == 'probe'}">if / then</option>
+        <option value="rules" th:selected="${st.kind == 'rules'}" th:if="${kind == 'probe'}">check rules</option>
+    </select>
+    <div class="se-assert" data-kind-part="assert">
+        <input class="input sm mono" th:name="|statements[${i}].left|" th:value="${st.left}" aria-label="Path or expression" placeholder="order.total">
+        <select class="select sm mono" th:name="|statements[${i}].op|" data-st-op aria-label="Operator">
+            <option th:each="op : ${operators}" th:value="${op}" th:text="${op == 'expression'} ? 'whole expression' : ${op}"
+                    th:selected="${op == st.op}">==</option>
+        </select>
+        <input class="input sm mono" th:name="|statements[${i}].right|" th:value="${st.right}" data-st-right aria-label="Value" placeholder="540 EUR">
+        <input class="input sm mono" th:name="|statements[${i}].within|" th:value="${st.within}" data-st-within aria-label="Tolerance" placeholder="within">
+    </div>
+    <div class="se-if" data-kind-part="if">
+        <span class="se-label">IF</span><input class="input sm mono" th:name="|statements[${i}].condition|" th:value="${st.condition}" aria-label="If">
+        <span class="se-label">THEN</span><input class="input sm mono" th:name="|statements[${i}].then|" th:value="${st.then}" aria-label="Then">
+        <span class="se-label">ELSE</span><input class="input sm mono" th:name="|statements[${i}].otherwise|" th:value="${st.otherwise}" aria-label="Else" placeholder="optional">
+    </div>
+    <div class="se-rules" data-kind-part="rules">
+        <input class="input sm mono" th:name="|statements[${i}].rules|" th:value="${st.rules}" list="se-suggestions" aria-label="Rules" placeholder="rule-name, other-rule">
+    </div>
+    <button class="se-x" type="button" data-remove-row aria-label="Remove statement">×</button>
+    <div class="field-error" th:each="e : ${fieldErrors['statements[' + i + ']']}" th:text="${e}">error</div>
+</div>
+</body>
+</html>

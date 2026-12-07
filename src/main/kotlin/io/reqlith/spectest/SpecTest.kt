@@ -8,6 +8,10 @@ import org.antlr.v4.runtime.ParserRuleContext
 import org.antlr.v4.runtime.RecognitionException
 import org.antlr.v4.runtime.Recognizer
 import org.antlr.v4.runtime.Token
+import org.antlr.v4.runtime.TokenStream
+
+/** Where the header and the sections of a document are, as line ranges of its source (see [SpecTest.layout]). */
+data class Layout(val header: IntRange, val sections: List<IntRange>)
 
 /** Result of reading a document: the syntax tree when it parses, and every problem found. */
 data class Analysis(val document: SpecDocument?, val problems: List<Problem>) {
@@ -55,6 +59,23 @@ object SpecTest {
     /** The document in canonical layout; notes on table rows are kept, other trailing comments are not. */
     fun format(document: SpecDocument): String = SpecFormatter.format(document)
 
+    /**
+     * Lines (1-based, inclusive) of the header (spec line and intent) and of each section of a document parsed from
+     * [source]. A range ends at the section's last line of content: blank and comment lines after it belong to no
+     * range, so replacing a section keeps them.
+     */
+    fun layout(source: String, document: SpecDocument): Layout {
+        val pre = Preprocessed.of(source)
+        val starts = document.sections.map { it.at.line }
+        fun lastContentLine(before: Int): Int {
+            var line = before - 1
+            while (line > 1 && pre.isRemoved(line)) line--
+            return line
+        }
+        val ends = starts.drop(1).map { lastContentLine(it) } + lastContentLine(pre.originalLines.size + 1)
+        return Layout(document.at.line..lastContentLine(starts.first()), starts.zip(ends) { start, end -> start..end })
+    }
+
     /** The source as HTML with token classes, line by line in the author's layout (see [SpecHighlighter]). */
     fun highlight(source: String): String = SpecHighlighter.highlight(source)
 }
@@ -97,8 +118,10 @@ private class Errors(private val pre: Preprocessed) : BaseErrorListener() {
             else -> {
                 val types = parser.expectedTokens.toList()
                 val expected = types.map(::describe).distinct()
-                // "A line indented by 2 spaces" says little when a whole block is missing: describe the section instead.
-                val structure = structure(parser.context).takeIf { types.isNotEmpty() && types.all { it in lineBreaks } }
+                // "A line indented by 2 spaces" says little when a whole block is missing: describe the section instead
+                // (only for a token that starts a line; elsewhere "expected end of line" is the useful answer).
+                val startsLine = token.tokenIndex > 0 && Positions.isLineBreak((parser.inputStream as TokenStream).get(token.tokenIndex - 1))
+                val structure = structure(parser.context).takeIf { startsLine && types.isNotEmpty() && types.all { it in lineBreaks } }
                 val hint = when {
                     structure != null -> ". $structure"
                     expected.isNotEmpty() && expected.size <= 4 -> ": expected ${expected.joinToString(" or ")}"

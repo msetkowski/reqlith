@@ -39,15 +39,18 @@
                     <h1 class="h-sm" th:text="${spec.title}">Title</h1>
                     <p class="summary" th:text="|Modified ${@formats.dateTime(spec.updatedAt)}|">Modified</p>
                 </div>
-                <div class="row" th:if="${canEditSpecs}">
+                <div class="row">
+                    <div th:replace="~{:: view-switch('text')}"></div>
+                    <th:block th:if="${canEditSpecs}">
                     <button class="btn" type="submit" name="format" value="true" title="Canonical layout: indentation, spacing, aligned tables">Format</button>
                     <button class="btn primary" type="submit" title="Ctrl+S">Save</button>
+                    </th:block>
                 </div>
             </section>
             <div class="banner danger" th:if="${error}" th:text="${error.message}" role="alert">Error</div>
             <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
 
-            <section class="card spec-changes" th:unless="${row.changes.isEmpty()}" aria-label="Changed requirements">
+            <section class="card spec-changes" th:fragment="changes" th:unless="${row.changes.isEmpty()}" aria-label="Changed requirements">
                 <div class="card-head">
                     <h2 class="h-sm" th:text="${row.changes.size() == 1} ? '1 covered requirement changed' : |${row.changes.size()} covered requirements changed|">Changed</h2>
                     <button class="btn sm" type="submit" form="spec-dismiss" th:if="${canEditSpecs and row.changes.size() > 1}">Dismiss all</button>
@@ -138,6 +141,12 @@ probe name:
             <button class="btn danger sm" type="submit" th:text="|Delete ${spec.key}|">Delete</button>
         </form>
     </main>
+</div>
+
+<!--/* Structure | Text switch; `current` is the view shown. */-->
+<div class="row view-switch" role="group" aria-label="View" th:fragment="view-switch(current)" style="gap: 4px">
+    <a class="pill" th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${spec.key})}" th:attr="aria-current=${current == 'structure'} ? 'true' : null">Structure</a>
+    <a class="pill" th:href="@{/p/{k}/verification/{s}/text(k=${project.key},s=${spec.key})}" th:attr="aria-current=${current == 'text'} ? 'true' : null">Text</a>
 </div>
 
 <!--/* Live check result: problems (target), outline and highlighting (out of band). */-->

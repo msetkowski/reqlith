@@ -11,6 +11,9 @@ import io.reqlith.model.entity.VerificationSpec
 import io.reqlith.repository.KeyCounter
 import io.reqlith.repository.VerificationSpecRepository
 import io.reqlith.spectest.Analysis
+import io.reqlith.spectest.Layout
+import io.reqlith.spectest.SpecDocument
+import io.reqlith.spectest.SpecFormatter
 import io.reqlith.spectest.SpecTest
 import io.reqlith.spectest.Strings
 import org.springframework.stereotype.Service
@@ -21,6 +24,9 @@ import java.time.Clock
 import java.time.Instant
 
 private val logger = KotlinLogging.logger {}
+
+/** Outcome of a structure-editor save: the saved spec, or problems by form field and for the whole form. */
+data class SectionSave(val spec: VerificationSpec?, val fieldErrors: Map<String, List<String>> = emptyMap(), val errors: List<String> = emptyList())
 
 /**
  * Verification specs of a project: SpecTest documents that cover its requirements. Owners and contributors change
@@ -128,6 +134,122 @@ class VerificationService(
         touch(spec, user)
         specs.save(spec)
         logger.info { "Requirement changes dismissed project=${project.key} spec=$key requirements=${changes.joinToString(",") { it.key }}" }
+    }
+
+    /**
+     * Structure editor: replaces section [index] with the [form]'s text, keeping every other line as written. The
+     * result must parse (problems the parser reports come back by field and nothing is saved); the section is then
+     * formatted and the spec saved like a text save, with any S1–S10 or requirement problems.
+     */
+    @Transactional
+    fun saveSection(user: CurrentUser, project: Project, key: String, index: Int, form: SectionForm, rowVersion: Int): SectionSave {
+        access.requireEditor(project, user)
+        val spec = get(project, key)
+        val (_, layout) = parsed(spec)
+        val range = layout.sections.getOrNull(index) ?: throw NotFoundException("Section ${index + 1} not found in $key")
+        form.missing().takeIf { it.isNotEmpty() }?.let { missing -> return SectionSave(null, missing.mapValues { listOf(it.value) }) }
+        val lines = form.lines()
+        return replaced(user, project, spec, range, lines, rowVersion) { it.sections.getOrNull(index)?.let(SpecFormatter::section) }
+    }
+
+    /** Structure editor: the spec line's name and the intent lines. */
+    @Transactional
+    fun saveHeader(user: CurrentUser, project: Project, key: String, name: String, intent: String, rowVersion: Int): SectionSave {
+        access.requireEditor(project, user)
+        val spec = get(project, key)
+        val (document, layout) = parsed(spec)
+        if (name.isBlank()) return SectionSave(null, mapOf("name" to listOf("Title is required")))
+        val intentLines = intent.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = buildList {
+            add(SectionForm.Line("spec ${Strings.encode(name.trim())}" + document.version?.let { " version $it" }.orEmpty(), "name"))
+            if (intentLines.isNotEmpty()) {
+                add(SectionForm.Line("", "intent"))
+                add(SectionForm.Line("intent:", "intent"))
+                intentLines.forEach { add(SectionForm.Line("  $it", "intent")) }
+            }
+        }
+        return replaced(user, project, spec, layout.header, lines, rowVersion) { SpecFormatter.header(it) }
+    }
+
+    /** Appends a new rule, example, table example ("cases") or probe with a unique name; returns its index. */
+    @Transactional
+    fun addSection(user: CurrentUser, project: Project, key: String, kind: String): Int {
+        access.requireEditor(project, user)
+        val spec = get(project, key)
+        val (document, _) = parsed(spec)
+        val names = document.sections.map { it.name }.toSet()
+        fun unique(base: String) = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in names }
+        fun uniqueTitle(base: String) = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { it !in names }
+        val text = when (kind) {
+            "rule" -> "rule ${unique("new-rule")}:\n  result == 1\n"
+
+            "example" -> "example ${Strings.encode(uniqueTitle("New example"))}:\n  when:\n    describe the action\n  expect:\n    result == 1\n"
+
+            "cases" -> "example ${Strings.encode(uniqueTitle("New table"))}:\n  when:\n    use <input>\n  cases:\n" +
+                "    | input || result |\n    | 1     || 1      |\n"
+
+            "probe" -> "probe ${unique("new-probe")}:\n  vary input from 1 to 10\n  check result >= 0\n"
+
+            else -> throw ValidationException("kind", "Unknown section kind $kind")
+        }
+        update(user, project, key, spec.source.trimEnd('\n') + "\n\n" + text, spec.rowVersion)
+        return document.sections.size
+    }
+
+    /** Removes section [index] and one blank line around it; a spec keeps at least one section. */
+    @Transactional
+    fun deleteSection(user: CurrentUser, project: Project, key: String, index: Int, rowVersion: Int) {
+        access.requireEditor(project, user)
+        val spec = get(project, key)
+        val (document, layout) = parsed(spec)
+        val range = layout.sections.getOrNull(index) ?: throw NotFoundException("Section ${index + 1} not found in $key")
+        if (document.sections.size == 1) throw ValidationException("section", "A spec needs at least one section")
+        val lines = lines(spec.source).toMutableList()
+        repeat(range.last - range.first + 1) { lines.removeAt(range.first - 1) }
+        val at = range.first - 1
+        if (at > 0 && lines[at - 1].isBlank() && (at == lines.size || lines[at].isBlank())) lines.removeAt(at - 1)
+        update(user, project, key, lines.joinToString("\n") + "\n", rowVersion)
+    }
+
+    /** Splices [lines] into [range]; on success formats the new part with [format] and saves. */
+    private fun replaced(
+        user: CurrentUser,
+        project: Project,
+        spec: VerificationSpec,
+        range: IntRange,
+        lines: List<SectionForm.Line>,
+        rowVersion: Int,
+        format: (SpecDocument) -> String?,
+    ): SectionSave {
+        if (spec.rowVersion != rowVersion) throw ConcurrentEditException(spec.key)
+        val candidate = splice(spec.source, range, lines.map { it.text })
+        val analysis = analyze(candidate, documents.fromWorkingCopy(project))
+        val parsed = analysis.document
+        val formatted = parsed?.let(format)
+        if (parsed == null || formatted == null || parsed.sections.size != SpecTest.parse(spec.source).document!!.sections.size) {
+            val byField = mutableMapOf<String, MutableList<String>>()
+            val general = mutableListOf<String>()
+            analysis.errors.forEach { problem ->
+                val field = lines.getOrNull(problem.line - range.first)?.field?.takeIf { problem.line in range.first until range.first + lines.size }
+                if (field != null) byField.getOrPut(field) { mutableListOf() } += problem.message else general += "Line ${problem.line}: ${problem.message}"
+            }
+            if (byField.isEmpty() && general.isEmpty()) general += "These fields do not make one section; check the names and values"
+            return SectionSave(null, byField, general)
+        }
+        return SectionSave(update(user, project, spec.key, splice(spec.source, range, formatted.trimEnd('\n').split("\n")), rowVersion))
+    }
+
+    private fun parsed(spec: VerificationSpec): Pair<SpecDocument, Layout> {
+        val document = SpecTest.parse(spec.source).document
+            ?: throw ValidationException("source", "The text has syntax errors: fix them in the text view first")
+        return document to SpecTest.layout(spec.source, document)
+    }
+
+    private fun lines(source: String) = source.removeSuffix("\n").split("\n")
+
+    private fun splice(source: String, range: IntRange, replacement: List<String>): String {
+        val lines = lines(source)
+        return (lines.subList(0, range.first - 1) + replacement + lines.subList(range.last, lines.size)).joinToString("\n") + "\n"
     }
 
     /** Its key stays retired, like element keys. */

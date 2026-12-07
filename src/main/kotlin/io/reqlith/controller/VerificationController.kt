@@ -5,9 +5,18 @@ import io.reqlith.model.dto.CurrentUser
 import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.entity.Project
 import io.reqlith.model.entity.VerificationSpec
+import io.reqlith.service.AssignmentRow
 import io.reqlith.service.ProjectDocumentService
 import io.reqlith.service.ProjectService
+import io.reqlith.service.SectionForm
+import io.reqlith.service.SectionSave
+import io.reqlith.service.StatementRow
+import io.reqlith.service.VaryRow
 import io.reqlith.service.VerificationService
+import io.reqlith.spectest.CheckRules
+import io.reqlith.spectest.ProbeSection
+import io.reqlith.spectest.ProbeValues
+import io.reqlith.spectest.RuleSection
 import io.reqlith.spectest.SpecTest
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.stereotype.Controller
@@ -61,8 +70,22 @@ class VerificationController(
         list(user, key, model)
     }
 
+    /** The structure view: one section at a time (`section` is its index, or "spec" for the title and intent). */
     @GetMapping("/p/{key}/verification/{spec}")
-    fun show(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @PathVariable spec: String, model: Model): String {
+    fun structure(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        @PathVariable spec: String,
+        @RequestParam(required = false) section: String?,
+        model: Model,
+    ): String {
+        val project = projects.get(key)
+        return structure(model, project, user, verification.get(project, spec), section ?: "0")
+    }
+
+    /** The text view, for any edit the structure view does not offer. */
+    @GetMapping("/p/{key}/verification/{spec}/text")
+    fun text(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @PathVariable spec: String, model: Model): String {
         val project = projects.get(key)
         val verificationSpec = verification.get(project, spec)
         return editor(model, project, user, verificationSpec, verificationSpec.source)
@@ -84,12 +107,77 @@ class VerificationController(
         return try {
             val saved = verification.update(user, project, spec, source, rowVersion, format)
             redirect.addFlashAttribute("saved", if (format) "Formatted and saved" else "Saved")
-            "redirect:/p/$key/verification/${saved.key}"
+            "redirect:/p/$key/verification/${saved.key}/text"
         } catch (e: ValidationException) {
             // Keep what the author typed, with the version they started from.
             model.addAttribute("error", e)
             editor(model, project, user, verification.get(project, spec), source, rowVersion)
         }
+    }
+
+    /** Structure view save of one section; with problems the form comes back with what was entered. */
+    @PostMapping("/p/{key}/verification/{spec}/sections/{index:\\d+}")
+    fun saveSection(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        @PathVariable spec: String,
+        @PathVariable index: Int,
+        @RequestParam params: Map<String, String>,
+        model: Model,
+        redirect: RedirectAttributes,
+    ): String {
+        val project = projects.get(key)
+        val kind = params["kind"]?.takeIf { it in SectionForm.KINDS } ?: throw ValidationException("kind", "Unknown section kind")
+        val form = SectionForm.from(kind, params)
+        val result = verification.saveSection(user, project, spec, index, form, params["rowVersion"]?.toIntOrNull() ?: -1)
+        if (result.spec != null) {
+            redirect.addFlashAttribute("saved", "Saved")
+            return "redirect:/p/$key/verification/${result.spec.key}?section=$index"
+        }
+        model.addAttribute("form", form)
+        return structure(model, project, user, verification.get(project, spec), index.toString(), result)
+    }
+
+    /** Structure view save of the spec's title and intent. */
+    @PostMapping("/p/{key}/verification/{spec}/sections/spec")
+    fun saveHeader(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        @PathVariable spec: String,
+        @RequestParam name: String,
+        @RequestParam(defaultValue = "") intent: String,
+        @RequestParam rowVersion: Int,
+        model: Model,
+        redirect: RedirectAttributes,
+    ): String {
+        val project = projects.get(key)
+        val result = verification.saveHeader(user, project, spec, name, intent, rowVersion)
+        if (result.spec != null) {
+            redirect.addFlashAttribute("saved", "Saved")
+            return "redirect:/p/$key/verification/${result.spec.key}?section=spec"
+        }
+        model.addAttribute("headerName", name)
+        model.addAttribute("headerIntent", intent)
+        return structure(model, project, user, verification.get(project, spec), "spec", result)
+    }
+
+    /** Adds a rule, example, table example ("cases") or probe at the end and opens it. */
+    @PostMapping("/p/{key}/verification/{spec}/sections")
+    fun addSection(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @PathVariable spec: String, @RequestParam kind: String): String {
+        val index = verification.addSection(user, projects.get(key), spec, kind)
+        return "redirect:/p/$key/verification/${spec.uppercase()}?section=$index"
+    }
+
+    @PostMapping("/p/{key}/verification/{spec}/sections/{index:\\d+}/delete")
+    fun deleteSection(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        @PathVariable spec: String,
+        @PathVariable index: Int,
+        @RequestParam rowVersion: Int,
+    ): String {
+        verification.deleteSection(user, projects.get(key), spec, index, rowVersion)
+        return "redirect:/p/$key/verification/${spec.uppercase()}?section=${(index - 1).coerceAtLeast(0)}"
     }
 
     /** Live check while typing: problems, outline and highlighting of the unsaved text (HTMX fragment). */
@@ -117,6 +205,56 @@ class VerificationController(
     fun delete(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @PathVariable spec: String): String {
         verification.delete(user, projects.get(key), spec)
         return "redirect:/p/$key/verification"
+    }
+
+    private fun structure(model: Model, project: Project, user: CurrentUser, spec: VerificationSpec, selected: String, result: SectionSave? = null): String {
+        val document = populate(model, project, user)
+        val row = verification.row(spec, document)
+        model.addAttribute("spec", spec)
+        model.addAttribute("row", row)
+        model.addAttribute("rowVersion", spec.rowVersion)
+        model.addAttribute("fieldErrors", result?.fieldErrors.orEmpty())
+        model.addAttribute("formErrors", result?.errors.orEmpty())
+        val parsed = row.document ?: return "verification/structure"
+        val coverage = verification.coverage(listOf(row), document)
+        val index = if (selected == "spec") null else (selected.toIntOrNull() ?: 0).coerceIn(0, parsed.sections.lastIndex)
+        model.addAttribute("coverage", coverage)
+        model.addAttribute("selected", index)
+        model.addAttribute("suggestions", coverage.requirements.map { it.key to it.title } + parsed.rules.map { it.name to "rule" })
+        model.addAttribute("operators", StatementRow.OPERATORS)
+        model.addAttribute("blankGiven", AssignmentRow())
+        model.addAttribute("blankVary", VaryRow())
+        model.addAttribute("blankStatement", StatementRow())
+        if (index == null) {
+            if (!model.containsAttribute("headerName")) {
+                model.addAttribute("headerName", parsed.name)
+                model.addAttribute("headerIntent", parsed.intent.joinToString("\n"))
+            }
+            return "verification/structure"
+        }
+        val section = parsed.sections[index]
+        if (!model.containsAttribute("form")) model.addAttribute("form", SectionForm.of(section))
+        model.addAttribute("section", section)
+        val reached = coverage.reached(index)
+        model.addAttribute("reached", reached)
+        model.addAttribute("descriptions", reached.associate { (r, _) -> r.key to support.render(r.body, project, document) })
+        model.addAttribute("varyValues", (section as? ProbeSection)?.vary.orEmpty().map { ProbeValues.of(it.variation) })
+        model.addAttribute(
+            "usedBy",
+            if (section is RuleSection) {
+                coverage.columns.filter { c ->
+                    c.section.covers.any { !it.isRequirement && it.text == section.name } ||
+                        (c.section as? ProbeSection)?.checks.orEmpty().filterIsInstance<CheckRules>().any { check ->
+                            check.names.any { it.text == section.name }
+                        }
+                }
+            } else {
+                emptyList()
+            },
+        )
+        val range = SpecTest.layout(spec.source, parsed).sections[index]
+        model.addAttribute("sectionProblems", row.analysis.problems.filter { it.line in range })
+        return "verification/structure"
     }
 
     private fun editor(model: Model, project: Project, user: CurrentUser, spec: VerificationSpec, source: String, rowVersion: Int = spec.rowVersion): String {

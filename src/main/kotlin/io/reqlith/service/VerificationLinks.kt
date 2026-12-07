@@ -100,8 +100,8 @@ object VerificationLinks {
     const val PROJECT_RULE = "Project"
 }
 
-/** A section of a verification spec, as a column of the coverage matrix. */
-data class CoverageColumn(val specKey: String, val specTitle: String, val section: Section) {
+/** A section of a verification spec ([index] within the spec), as a column of the coverage matrix. */
+data class CoverageColumn(val specKey: String, val specTitle: String, val index: Int, val section: Section) {
     val kind: String get() = section.kind
 }
 
@@ -121,7 +121,7 @@ data class Verifier(val column: CoverageColumn, val reach: Reach)
  */
 class VerificationCoverage(val requirements: List<DocElement>, specs: List<Triple<String, String, SpecDocument?>>) {
     val columns: List<CoverageColumn> = specs.flatMap { (key, title, document) ->
-        document?.sections.orEmpty().map { CoverageColumn(key, title, it) }
+        document?.sections.orEmpty().mapIndexed { index, section -> CoverageColumn(key, title, index, section) }
     }
 
     // Declared before [reach], which uses it while the object is constructed.
@@ -141,6 +141,12 @@ class VerificationCoverage(val requirements: List<DocElement>, specs: List<Tripl
     /** Requirements reached only by rules and probes: no concrete example shows them. */
     val withoutExample: List<DocElement>
         get() = requirements.filter { r -> verifiers(r.key).let { v -> v.isNotEmpty() && v.none { it.column.section is ExampleSection } } }
+
+    /** Requirements a column reaches, and how. */
+    fun reached(column: Int): List<Pair<DocElement, Reach>> = requirements.mapNotNull { r -> cell(r.key, column)?.let { r to it } }
+
+    /** Columns that reach no requirement. */
+    val unlinked: List<CoverageColumn> get() = columns.filterIndexed { i, _ -> requirements.none { cell(it.key, i) != null } }
 
     /** Unverified requirements, then those without an example. */
     val gaps: List<DocElement> get() = unverified + withoutExample

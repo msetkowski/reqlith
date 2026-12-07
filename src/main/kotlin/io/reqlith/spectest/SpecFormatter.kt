@@ -11,6 +11,12 @@ internal object SpecFormatter {
     private const val I2 = "    "
 
     fun format(document: SpecDocument): String = buildString {
+        append(header(document))
+        document.sections.forEach { append('\n').append(section(it)) }
+    }
+
+    /** The spec line and the intent, with a line break at the end. */
+    fun header(document: SpecDocument): String = buildString {
         append("spec ").append(Strings.encode(document.name))
         document.version?.let { append(" version ").append(it) }
         append('\n')
@@ -18,13 +24,14 @@ internal object SpecFormatter {
             append("\nintent:\n")
             document.intent.forEach { append(I1).append(it).append('\n') }
         }
-        document.sections.forEach { section ->
-            append('\n')
-            when (section) {
-                is RuleSection -> rule(section)
-                is ExampleSection -> example(section)
-                is ProbeSection -> probe(section)
-            }
+    }
+
+    /** One section, with a line break at the end. */
+    fun section(section: Section): String = buildString {
+        when (section) {
+            is RuleSection -> rule(section)
+            is ExampleSection -> example(section)
+            is ProbeSection -> probe(section)
         }
     }
 

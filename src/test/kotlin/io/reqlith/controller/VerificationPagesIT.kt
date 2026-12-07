@@ -56,7 +56,7 @@ class VerificationPagesIT(
             param("title", "Cart rules")
         }.andExpect { redirectedUrl("$base/VS-01") }
 
-        mvc.get("$base/VS-01") { with(login(owner)) }.andExpect {
+        mvc.get("$base/VS-01/text") { with(login(owner)) }.andExpect {
             status { isOk() }
             content { string(containsString("data-spec-editor")) }
             content { string(containsString("""<span class="tk-kw">example</span> <span class="tk-str">&quot;First example&quot;</span>""")) }
@@ -83,7 +83,7 @@ class VerificationPagesIT(
             param("source", "spec \"Cart\"\nrule r:\n  a==1\n")
             param("rowVersion", rowVersion.toString())
             param("format", "true")
-        }.andExpect { redirectedUrl("$base/VS-01") }
+        }.andExpect { redirectedUrl("$base/VS-01/text") }
         assertEquals("spec \"Cart\"\n\nrule r:\n  a == 1\n", verification.get(project, "VS-01").source)
         mvc.get(base) { with(login(owner)) }.andExpect {
             content { string(containsString("1 rule · 0 examples · 0 probes")) }
@@ -131,7 +131,7 @@ class VerificationPagesIT(
             content { string(containsString("Cart rules")) }
             content { string(not(containsString("Create and edit"))) }
         }
-        mvc.get("$base/${spec.key}") { with(login(reviewer)) }.andExpect {
+        mvc.get("$base/${spec.key}/text") { with(login(reviewer)) }.andExpect {
             status { isOk() }
             content { string(containsString("data-spec-highlight")) }
             content { string(not(containsString("data-spec-editor"))) }
