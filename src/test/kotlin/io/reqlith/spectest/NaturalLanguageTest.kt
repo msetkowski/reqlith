@@ -9,12 +9,12 @@ import kotlin.test.assertTrue
 class NaturalLanguageTest {
     private val mixed = SpecSamples.spec(
         """
-        rule discount-tiers covers FR-01:
+        rule discount-tiers:
           Gold and platinum customers get 10% off carts of at least 500 EUR
           if the customer is GOLD or PLATINUM
           then order.discount == cart.subtotal * 0.1 within 0.01 EUR
           order.discount >= 0 EUR
-        example "Gold customer's large cart" covers discount-tiers:
+        example "Gold customer's large cart":
           given:
             a gold customer with a full cart
             cart.subtotal = 600 EUR
@@ -57,12 +57,12 @@ class NaturalLanguageTest {
         val analysis = SpecTest.analyze(
             SpecSamples.spec(
                 """
-                rule refunds covers FR-01:
+                rule refunds:
                   A refund is paid within 14 days
                   if the payment failed
                   then nothing is refunded
                   else the full amount is refunded
-                example "Late refund" covers refunds:
+                example "Late refund":
                   given:
                     a payment made 20 days ago
                   when:

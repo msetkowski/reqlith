@@ -122,7 +122,7 @@ class McpServerIT(
             author,
             project,
             spec.key,
-            "spec \"Refunds\"\nrule refund covers FR-01:\n  refund.days <= 30\nexample \"Late refund\" covers refund:\n  when:\n    ask after 20 days\n" +
+            "spec \"Refunds\"\n  covers FR-01\nrule refund:\n  refund.days <= 30\nexample \"Late refund\":\n  when:\n    ask after 20 days\n" +
                 "  expect:\n    refund.status == PAID\n",
             spec.rowVersion,
         )
@@ -140,14 +140,14 @@ class McpServerIT(
         assertContains(list, "\"rules\":1,\"examples\":1,\"probes\":0,\"covers\":[\"FR-01\"],\"problems\":0,\"changedRequirements\":[\"FR-01\"]")
 
         val detail = mcp.call("get_verification_spec", "project" to key, "key" to "vs-01").text()
-        assertContains(detail, "rule refund covers FR-01:")
+        assertContains(detail, "  covers FR-01\\nrule refund:")
         assertContains(detail, "\"titleBefore\":\"Request refund\"")
         assertContains(detail, "-Refund within 30 days")
         assertContains(detail, "+Refund within 45 days")
         assertTrue(mcp.call("get_verification_spec", "project" to key, "key" to "VS-99").isError)
 
         val trace = mcp.call("get_traceability", "project" to key).text()
-        assertContains(trace, "{\"requirement\":\"FR-01\",\"spec\":\"VS-01\",\"kind\":\"example\",\"section\":\"Late refund\",\"via\":\"refund\"}")
+        assertContains(trace, "{\"requirement\":\"FR-01\",\"spec\":\"VS-01\",\"title\":\"Refunds\"}")
         assertContains(trace, "\"unverifiedRequirements\":[\"BR-01\"]")
     }
 

@@ -18,9 +18,9 @@ class VerificationLinksTest {
     )
 
     @Test
-    fun `requirement keys in covers name requirements of the project, not the baseline`() {
+    fun `requirement keys on the spec line name requirements of the project, not the baseline`() {
         val analysis = VerificationLinks.analyze(
-            SpecTest.analyze(SpecSamples.spec("rule r covers FR-01, FR-99, SC-01, BL-03:\n  a == 1")),
+            SpecTest.analyze("spec \"Test\"\n  covers FR-01, FR-99, SC-01, BL-03\nrule r:\n  a == 1\n"),
             project,
         )
         assertEquals(
@@ -58,35 +58,19 @@ class VerificationLinksTest {
     }
 
     @Test
-    fun `coverage counts direct covers, covers through rules and checked rules`() {
-        val spec = SpecTest.parse(
-            SpecSamples.spec(
-                """
-                rule refund covers FR-01:
-                  a == 1
-                rule speed covers NFR-01:
-                  b == 1
-                example "Refund" covers refund, FR-02:
-                  when:
-                    go
-                  expect:
-                    a == 1
-                probe p covers FR-01:
-                  vary a in [1]
-                  check rules speed
-                """,
-            ),
-        ).document
+    fun `coverage is per spec, cells show changes and specs with problems`() {
+        val requirements = project.elements.filter { it.type in VerificationLinks.REQUIREMENT_TYPES }
         val coverage = VerificationCoverage(
-            project.elements.filter { it.type in VerificationLinks.REQUIREMENT_TYPES },
-            listOf(Triple("VS-01", "Spec", spec), Triple("VS-02", "Broken", null)),
+            requirements,
+            listOf(
+                CoverageColumn("VS-01", "Refunds", setOf("FR-01", "FR-02"), errors = 0, changed = setOf("FR-02")),
+                CoverageColumn("VS-02", "Speed", setOf("FR-01", "NFR-01"), errors = 2, changed = emptySet()),
+            ),
         )
-        assertEquals(listOf("refund", "speed", "Refund", "p"), coverage.columns.map { it.section.name })
-        assertEquals(listOf(Reach.DIRECT, null, Reach.VIA_RULE, Reach.DIRECT), coverage.columns.indices.map { coverage.cell("FR-01", it) })
-        assertEquals(listOf(null, Reach.DIRECT, null, Reach.VIA_RULE), coverage.columns.indices.map { coverage.cell("NFR-01", it) })
-        assertEquals(listOf("Refund"), coverage.verifiers("FR-02").map { it.column.section.name })
+        assertEquals(listOf(CoverageState.COVERED, CoverageState.PROBLEMS), coverage.columns.indices.map { coverage.cell("FR-01", it) })
+        assertEquals(listOf(CoverageState.CHANGED, null), coverage.columns.indices.map { coverage.cell("FR-02", it) })
+        assertEquals(listOf("VS-01", "VS-02"), coverage.verifiers("FR-01").map { it.specKey })
         assertEquals(emptyList(), coverage.unverified)
-        assertEquals(listOf("NFR-01"), coverage.withoutExample.map { it.key })
-        assertEquals(listOf(Triple("VS-01", "Spec", 4)), coverage.groups)
+        assertEquals(listOf("NFR-01"), VerificationCoverage(requirements, coverage.columns.take(1)).unverified.map { it.key })
     }
 }

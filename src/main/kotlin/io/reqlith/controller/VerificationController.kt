@@ -12,6 +12,7 @@ import io.reqlith.service.SectionForm
 import io.reqlith.service.SectionSave
 import io.reqlith.service.StatementRow
 import io.reqlith.service.VaryRow
+import io.reqlith.service.VerificationLinks
 import io.reqlith.service.VerificationService
 import io.reqlith.spectest.CheckRules
 import io.reqlith.spectest.ProbeSection
@@ -145,18 +146,20 @@ class VerificationController(
         @PathVariable key: String,
         @PathVariable spec: String,
         @RequestParam name: String,
+        @RequestParam(defaultValue = "") covers: String,
         @RequestParam(defaultValue = "") intent: String,
         @RequestParam rowVersion: Int,
         model: Model,
         redirect: RedirectAttributes,
     ): String {
         val project = projects.get(key)
-        val result = verification.saveHeader(user, project, spec, name, intent, rowVersion)
+        val result = verification.saveHeader(user, project, spec, name, covers, intent, rowVersion)
         if (result.spec != null) {
             redirect.addFlashAttribute("saved", "Saved")
             return "redirect:/p/$key/verification/${result.spec.key}?section=spec"
         }
         model.addAttribute("headerName", name)
+        model.addAttribute("headerCovers", covers)
         model.addAttribute("headerIntent", intent)
         return structure(model, project, user, verification.get(project, spec), "spec", result)
     }
@@ -216,11 +219,12 @@ class VerificationController(
         model.addAttribute("fieldErrors", result?.fieldErrors.orEmpty())
         model.addAttribute("formErrors", result?.errors.orEmpty())
         val parsed = row.document ?: return "verification/structure"
-        val coverage = verification.coverage(listOf(row), document)
         val index = if (selected == "spec") null else (selected.toIntOrNull() ?: 0).coerceIn(0, parsed.sections.lastIndex)
-        model.addAttribute("coverage", coverage)
         model.addAttribute("selected", index)
-        model.addAttribute("suggestions", coverage.requirements.map { it.key to it.title } + parsed.rules.map { it.name to "rule" })
+        // The spec's requirements, with descriptions, on every view of the spec.
+        model.addAttribute("descriptions", row.covered.associate { it.key to support.render(it.body, project, document) })
+        model.addAttribute("requirementSuggestions", document.elements.filter { it.type in VerificationLinks.REQUIREMENT_TYPES }.map { it.key to it.title })
+        model.addAttribute("ruleSuggestions", parsed.rules.map { it.name })
         model.addAttribute("operators", StatementRow.OPERATORS)
         model.addAttribute("blankGiven", AssignmentRow())
         model.addAttribute("blankVary", VaryRow())
@@ -228,6 +232,7 @@ class VerificationController(
         if (index == null) {
             if (!model.containsAttribute("headerName")) {
                 model.addAttribute("headerName", parsed.name)
+                model.addAttribute("headerCovers", parsed.covers.joinToString(", ") { it.text })
                 model.addAttribute("headerIntent", parsed.intent.joinToString("\n"))
             }
             return "verification/structure"
@@ -235,18 +240,13 @@ class VerificationController(
         val section = parsed.sections[index]
         if (!model.containsAttribute("form")) model.addAttribute("form", SectionForm.of(section))
         model.addAttribute("section", section)
-        val reached = coverage.reached(index)
-        model.addAttribute("reached", reached)
-        model.addAttribute("descriptions", reached.associate { (r, _) -> r.key to support.render(r.body, project, document) })
         model.addAttribute("varyValues", (section as? ProbeSection)?.vary.orEmpty().map { ProbeValues.of(it.variation) })
+        // A rule is used by the probes that check it.
         model.addAttribute(
             "usedBy",
             if (section is RuleSection) {
-                coverage.columns.filter { c ->
-                    c.section.covers.any { !it.isRequirement && it.text == section.name } ||
-                        (c.section as? ProbeSection)?.checks.orEmpty().filterIsInstance<CheckRules>().any { check ->
-                            check.names.any { it.text == section.name }
-                        }
+                parsed.sections.withIndex().filter { (_, s) ->
+                    (s as? ProbeSection)?.checks.orEmpty().filterIsInstance<CheckRules>().any { check -> check.names.any { it.text == section.name } }
                 }
             } else {
                 emptyList()

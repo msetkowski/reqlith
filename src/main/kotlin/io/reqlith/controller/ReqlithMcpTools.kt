@@ -43,12 +43,11 @@ import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.Suggestion
 import io.reqlith.repository.McpAccessLog
 import io.reqlith.repository.McpReadModel
+import io.reqlith.service.CoverageColumn
 import io.reqlith.service.PrdMarkdownWriter
 import io.reqlith.service.ProjectDiff
-import io.reqlith.service.Reach
 import io.reqlith.service.VerificationCoverage
 import io.reqlith.service.VerificationLinks
-import io.reqlith.service.Verifier
 import io.reqlith.spectest.CheckRules
 import io.reqlith.spectest.ProbeSection
 import io.reqlith.spectest.SpecTest
@@ -236,7 +235,8 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
     @McpTool(
         name = "get_traceability",
         description = "Traceability graph of a project (BR → SR → FR/NFR → scenarios, risks, dependencies, roles, " +
-            "and baseline NFRs it links to) with gaps: functional requirements without a scenario and broken links.",
+            "and baseline NFRs it links to) with gaps: functional requirements without a scenario and broken links; " +
+            "also which current verification specs cover each requirement.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
     fun getTraceability(
@@ -260,9 +260,7 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
             functionalWithoutScenario = document.functionalWithoutScenario().map { it.key },
             brokenLinks = document.brokenLinks(baseline.map { it.key }.toSet()).map { TraceEdge(it.first, it.second.kind.label, it.second.toKey) },
             verifiedBy = coverage.requirements.flatMap { r ->
-                coverage.verifiers(r.key).map { v ->
-                    TraceVerification(r.key, v.column.specKey, v.column.kind, v.column.section.name, viaRule(v, r.key))
-                }
+                coverage.verifiers(r.key).map { TraceVerification(r.key, it.specKey, it.specTitle) }
             },
             unverifiedRequirements = coverage.unverified.map { it.key },
         )
@@ -523,17 +521,11 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
     /** Current verification specs against the requirements of [document] (any version). */
     private fun coverage(p: ProjectRow, document: ProjectDocument): VerificationCoverage = VerificationCoverage(
         document.elements.filter { it.type in VerificationLinks.REQUIREMENT_TYPES },
-        read.verificationSpecs(p).map { Triple(it.key, it.title, SpecTest.parse(it.source).document) },
+        read.verificationSpecs(p).map { spec ->
+            val (analysis, covered, changes) = VerificationLinks.inspect(spec.source, spec.confirmedRequirements, document)
+            CoverageColumn(spec.key, spec.title, covered.map { it.key }.toSet(), analysis.errors.size, changes.map { it.key }.toSet())
+        },
     )
-
-    /** The rule of the section's spec that covers [requirement], for a section that reaches it through a rule. */
-    private fun viaRule(verifier: Verifier, requirement: String): String? {
-        if (verifier.reach != Reach.VIA_RULE) return null
-        val section = verifier.column.section
-        val names = section.covers.filterNot { it.isRequirement }.map { it.text } +
-            (section as? ProbeSection)?.checks.orEmpty().filterIsInstance<CheckRules>().flatMap { c -> c.names.map { it.text } }
-        return names.firstOrNull { name -> verifier.column.rules[name]?.covers?.any { it.text == requirement } == true }
-    }
 
     private fun baselineType(b: BaselineRow) = "Baseline non-functional requirement · ${b.category}"
 

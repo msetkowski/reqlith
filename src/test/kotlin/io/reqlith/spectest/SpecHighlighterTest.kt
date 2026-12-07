@@ -18,7 +18,8 @@ class SpecHighlighterTest {
     @Test
     fun `tokens get classes from the lexer`() {
         val html = SpecTest.highlight(SpecSamples.CART)
-        assertContains(html, """<span class="tk-kw">rule</span> discount-tiers <span class="tk-kw">covers</span> <span class="tk-req">REQ-101</span>:""")
+        assertContains(html, """  <span class="tk-kw">covers</span> <span class="tk-req">REQ-101</span>, <span class="tk-req">REQ-102</span>""")
+        assertContains(html, """<span class="tk-kw">rule</span> discount-tiers:""")
         assertContains(html, """<span class="tk-num">600</span> <span class="tk-sym">EUR</span>""")
         assertContains(html, """<span class="tk-str">&quot;PL&quot;</span>""")
         assertContains(html, """<span class="tk-com"># just below the threshold</span>""")

@@ -537,8 +537,10 @@ table.data a.cell-link .name { font-weight: 600; }
 .spec-covers:hover { background: var(--page); }
 .coverage td.cell { text-align: center; vertical-align: middle; }
 .reach { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--accent-strong); vertical-align: -1px; }
-.reach.DIRECT { background: var(--accent-strong); }
-.reach.VIA_RULE { background: linear-gradient(90deg, var(--accent-strong) 50%, transparent 50%); }
+.reach.COVERED { background: var(--accent-strong); }
+.reach.CHANGED { border-color: var(--warn); background: var(--warn); }
+.reach.PROBLEMS { border-color: var(--danger); background: linear-gradient(90deg, var(--danger) 50%, transparent 50%); }
+.se-req .badge { margin-left: auto; }
 .coverage th.col { text-align: center; font-weight: 500; font-size: 12px; white-space: nowrap; }
 .coverage th.group { text-align: center; font-size: 11px; letter-spacing: .06em; color: var(--accent-strong); background: var(--accent-soft); }
 .coverage .first { border-left: 1px solid var(--line); }

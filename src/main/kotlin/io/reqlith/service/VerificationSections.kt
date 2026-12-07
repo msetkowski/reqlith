@@ -149,7 +149,6 @@ data class CasesForm(val inputs: List<String>, val outputs: List<String>, val ro
 data class SectionForm(
     val kind: String,
     val name: String = "",
-    val covers: String = "",
     val given: List<AssignmentRow> = emptyList(),
     val actions: List<String> = emptyList(),
     val statements: List<StatementRow> = emptyList(),
@@ -194,8 +193,7 @@ data class SectionForm(
             "example" -> "example ${Strings.encode(name.trim())}"
             else -> "$kind ${name.trim()}"
         }
-        val coverList = covers.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        add(Line(head + (if (coverList.isEmpty()) "" else " covers " + coverList.joinToString(", ")) + ":", "name"))
+        add(Line("$head:", "name"))
         val givenRows = given.withIndex().filterNot { it.value.isBlank }
         if (givenRows.isNotEmpty()) {
             add(Line("  given:", "given"))
@@ -248,68 +246,63 @@ data class SectionForm(
         /** Rule and probe names (SpecTest identifiers). */
         private val IDENTIFIER = Regex("[a-z][a-zA-Z0-9]*([-_][a-zA-Z0-9]+)*")
 
-        fun of(section: Section): SectionForm {
-            val covers = section.covers.joinToString(", ") { it.text }
-            return when (section) {
-                is RuleSection -> SectionForm("rule", section.name, covers, statements = section.statements.map(StatementRow::of))
+        fun of(section: Section): SectionForm = when (section) {
+            is RuleSection -> SectionForm("rule", section.name, statements = section.statements.map(StatementRow::of))
 
-                is ExampleSection -> SectionForm(
-                    "example",
-                    section.name,
-                    covers,
-                    given = section.given.map(AssignmentRow::of),
-                    actions = section.actions.map { it.text },
-                    statements = section.expect.orEmpty().map(StatementRow::of),
-                    cases = section.cases?.let { table ->
-                        CasesForm(
-                            table.inputs.map { it.text },
-                            table.outputs.map { it.text },
-                            table.rows.map { row ->
-                                CasesRowForm(
-                                    row.inputs.map { it?.let(SpecFormatter::value) ?: "*" },
-                                    row.outputs.map { it?.let(SpecFormatter::value) ?: "*" },
-                                    row.comment.orEmpty(),
-                                )
-                            },
+            is ExampleSection -> SectionForm(
+                "example",
+                section.name,
+                given = section.given.map(AssignmentRow::of),
+                actions = section.actions.map { it.text },
+                statements = section.expect.orEmpty().map(StatementRow::of),
+                cases = section.cases?.let { table ->
+                    CasesForm(
+                        table.inputs.map { it.text },
+                        table.outputs.map { it.text },
+                        table.rows.map { row ->
+                            CasesRowForm(
+                                row.inputs.map { it?.let(SpecFormatter::value) ?: "*" },
+                                row.outputs.map { it?.let(SpecFormatter::value) ?: "*" },
+                                row.comment.orEmpty(),
+                            )
+                        },
+                    )
+                },
+            )
+
+            is ProbeSection -> SectionForm(
+                "probe",
+                section.name,
+                given = section.given.map(AssignmentRow::of),
+                actions = section.actions.map { it.text },
+                vary = section.vary.map { v ->
+                    when (val variation = v.variation) {
+                        is RangeVariation -> VaryRow(
+                            v.path.text,
+                            "range",
+                            SpecFormatter.arithmetic(variation.low),
+                            SpecFormatter.arithmetic(variation.high),
+                            variation.step?.let(SpecFormatter::value).orEmpty(),
                         )
-                    },
-                )
 
-                is ProbeSection -> SectionForm(
-                    "probe",
-                    section.name,
-                    covers,
-                    given = section.given.map(AssignmentRow::of),
-                    actions = section.actions.map { it.text },
-                    vary = section.vary.map { v ->
-                        when (val variation = v.variation) {
-                            is RangeVariation -> VaryRow(
-                                v.path.text,
-                                "range",
-                                SpecFormatter.arithmetic(variation.low),
-                                SpecFormatter.arithmetic(variation.high),
-                                variation.step?.let(SpecFormatter::value).orEmpty(),
-                            )
+                        is AroundVariation -> VaryRow(
+                            v.path.text,
+                            "around",
+                            SpecFormatter.arithmetic(variation.center),
+                            SpecFormatter.value(variation.delta),
+                            variation.step?.let(SpecFormatter::value).orEmpty(),
+                        )
 
-                            is AroundVariation -> VaryRow(
-                                v.path.text,
-                                "around",
-                                SpecFormatter.arithmetic(variation.center),
-                                SpecFormatter.value(variation.delta),
-                                variation.step?.let(SpecFormatter::value).orEmpty(),
-                            )
-
-                            is ListVariation -> VaryRow(v.path.text, "list", SpecFormatter.value(variation.values))
-                        }
-                    },
-                    statements = section.checks.map { check ->
-                        when (check) {
-                            is CheckRules -> StatementRow(kind = "rules", rules = check.names.joinToString(", ") { it.text })
-                            is CheckExpression -> StatementRow.of(check.expression)
-                        }
-                    },
-                )
-            }
+                        is ListVariation -> VaryRow(v.path.text, "list", SpecFormatter.value(variation.values))
+                    }
+                },
+                statements = section.checks.map { check ->
+                    when (check) {
+                        is CheckRules -> StatementRow(kind = "rules", rules = check.names.joinToString(", ") { it.text })
+                        is CheckExpression -> StatementRow.of(check.expression)
+                    }
+                },
+            )
         }
 
         /** Reads submitted fields; [mode] "cases" makes an example a table. */
@@ -338,7 +331,6 @@ data class SectionForm(
             return SectionForm(
                 kind = kind,
                 name = p("name"),
-                covers = p("covers"),
                 given = indices("given").map {
                     AssignmentRow(p("given[$it].path"), p("given[$it].value"), p("given[$it].kind").ifEmpty { "value" }, p("given[$it].text"))
                 },

@@ -59,14 +59,14 @@ data class Traceability(
     val edges: List<TraceEdge>,
     val functionalWithoutScenario: List<String>,
     val brokenLinks: List<TraceEdge>,
-    /** Sections of the current verification specs that verify requirements of this version. */
+    /** Current verification specs that cover requirements of this version. */
     val verifiedBy: List<TraceVerification> = emptyList(),
     /** Business, stakeholder and solution requirements no section verifies. */
     val unverifiedRequirements: List<String> = emptyList(),
 )
 
-/** [via]: the rule through which the section reaches the requirement, or null when `covers` names it directly. */
-data class TraceVerification(val requirement: String, val spec: String, val kind: String, val section: String, val via: String?)
+/** A verification spec that covers [requirement] (listed on its spec line). */
+data class TraceVerification(val requirement: String, val spec: String, val title: String)
 
 data class VerificationSpecSummary(
     val key: String,

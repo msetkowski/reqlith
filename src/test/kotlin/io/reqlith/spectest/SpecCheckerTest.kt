@@ -39,29 +39,42 @@ class SpecCheckerTest {
     }
 
     @Test
-    fun `S2 covers and check rules name rules of the document, with a suggestion for typos`() {
+    fun `S2 check rules name rules of the document, with a suggestion for typos`() {
         val found = problems(
             """
             rule free-shipping:
               a == 1
-            example "E" covers free-shiping, REQ-1:
-              when:
-                go
-              expect:
-                a == 1
-            probe p covers FR-01:
+            probe p:
               vary a in [1]
-              check rules free-shipping, nothing
+              check rules free-shiping, nothing
             """,
         )
         assertEquals(
             listOf(
-                "free-shiping in covers does not name a rule in this spec. Did you mean free-shipping?",
+                "free-shiping in check rules does not name a rule in this spec. Did you mean free-shipping?",
                 "nothing in check rules does not name a rule in this spec",
             ),
             found.map { it.message },
         )
-        assertEquals(listOf(4 to 20, 11 to 30), found.map { it.line to it.column })
+        assertEquals(listOf(6 to 15, 6 to 29), found.map { it.line to it.column })
+    }
+
+    @Test
+    fun `requirements are covered by the spec, not by sections`() {
+        val found = SpecTest.analyze("spec \"T\"\n  covers FR-01, discount-tiers\nrule r covers FR-02:\n  a == 1\n").problems
+        assertEquals(
+            listOf(
+                "discount-tiers is not a requirement key: the spec covers requirements such as FR-01",
+                "Sections no longer have covers: list the requirements on the spec line (spec \"…\" then covers FR-01, FR-02)",
+            ),
+            found.map { it.message },
+        )
+        assertEquals(
+            listOf("FR-01", "discount-tiers"),
+            SpecTest.parse("spec \"T\"\n  covers FR-01, discount-tiers\nrule r:\n  a == 1\n").document!!.covers.map {
+                it.text
+            },
+        )
     }
 
     @Test

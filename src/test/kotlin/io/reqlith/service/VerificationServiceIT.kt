@@ -93,7 +93,7 @@ class VerificationServiceIT(
         val refund = elements.create(owner, project, ElementType.FR, ElementContent("Refund", "Pay back the amount", null, emptySet(), emptySet()))
         val deadline = elements.create(owner, project, ElementType.FR, ElementContent("Deadline", "Within 14 days", null, emptySet(), emptySet()))
         val spec = verification.create(owner, project, "Refunds", covers = refund.key)
-        assertTrue(spec.source.contains("example \"First example\" covers ${refund.key}:"))
+        assertTrue(spec.source.contains("\n  covers ${refund.key}\n"))
         fun row() = verification.row(verification.get(project, spec.key), documents.fromWorkingCopy(projects.get(project.key)))
         assertEquals(listOf(refund.key), row().covered.map { it.key })
         assertEquals(emptyList(), row().changes)
@@ -111,7 +111,7 @@ class VerificationServiceIT(
                 owner,
                 project,
                 spec.key,
-                it.source.replace("covers ${refund.key}:", "covers ${refund.key}, ${deadline.key}, FR-99:"),
+                it.source.replace("  covers ${refund.key}\n", "  covers ${refund.key}, ${deadline.key}, FR-99\n"),
                 it.rowVersion,
             )
         }

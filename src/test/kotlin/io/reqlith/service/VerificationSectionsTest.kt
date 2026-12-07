@@ -24,7 +24,6 @@ class VerificationSectionsTest {
             "example",
             mapOf(
                 "name" to "Free \"shipping\"",
-                "covers" to " free-shipping ,, FR-02 ",
                 "given[7].path" to "customer.tier", "given[7].value" to "GOLD",
                 "given[12].path" to "", "given[12].value" to "",
                 "actions[3]" to "check out <cart.subtotal>",
@@ -38,7 +37,7 @@ class VerificationSectionsTest {
         assertEquals(emptyMap(), form.missing())
         assertEquals(
             listOf(
-                "example \"Free \\\"shipping\\\"\" covers free-shipping, FR-02:",
+                "example \"Free \\\"shipping\\\"\":",
                 "  given:",
                 "    customer.tier = GOLD",
                 "  when:",

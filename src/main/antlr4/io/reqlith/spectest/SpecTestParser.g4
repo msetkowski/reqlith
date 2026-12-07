@@ -29,8 +29,16 @@ bodyElement
     | probeSection
     ;
 
+// Reqlith: the requirements a spec verifies are listed once for the whole
+// spec, on lines indented by 2 spaces after the declaration:
+//   spec "Cart" version 0.5
+//     covers FR-01, FR-02
 specDeclaration
-    : SPEC STRING ( VERSION versionNumber )? NL
+    : SPEC STRING ( VERSION versionNumber )? specCovers* NL
+    ;
+
+specCovers
+    : NL1 COVERS traceRef ( COMMA traceRef )*
     ;
 
 versionNumber
@@ -45,6 +53,8 @@ intentSection
 // ==================================================================
 // Traceability
 // ==================================================================
+// Reqlith: sections no longer cover requirements (see specDeclaration). The
+// clause is still read so that old texts parse; the checker reports it.
 traceClause
     : COVERS traceRef ( COMMA traceRef )*
     ;

@@ -4,26 +4,27 @@ package io.reqlith.spectest
 object SpecSamples {
     val CART = """
         spec "Cart: discounts and shipping" version 0.5
+          covers REQ-101, REQ-102, REQ-103, REQ-104
 
         intent:
           Discounts and free shipping for the cart.
           Prices in EUR.
 
         # Rules hold in every state that contains their paths.
-        rule discount-tiers covers REQ-101:
+        rule discount-tiers:
           if cart.subtotal >= 500 EUR and customer.tier in [GOLD, PLATINUM]
           then order.discount == cart.subtotal * 0.1 within 0.01 EUR
           else order.discount <= cart.subtotal * 0.05
           order.discount >= 0 EUR
 
-        rule free-shipping covers REQ-102, REQ-103:
+        rule free-shipping:
           if cart.subtotal >= 200 EUR and not cart.oversized == true
           then order.shipping == 0 EUR
 
-        rule totals-consistent covers REQ-104:
+        rule totals-consistent:
           order.total == cart.subtotal - order.discount + order.shipping within 0.01 EUR
 
-        example "Gold customer with a large cart" covers discount-tiers, free-shipping:
+        example "Gold customer with a large cart":
           given:
             customer.tier = GOLD
             customer.country = "PL"
@@ -41,7 +42,7 @@ object SpecSamples {
             if order.coupon-code exists
             then order.discount >= 60 EUR
 
-        example "Free shipping threshold" covers free-shipping, REQ-102:
+        example "Free shipping threshold":
           given:
             customer.tier = STANDARD
             shipping.base-rate = 15 EUR
@@ -53,7 +54,7 @@ object SpecSamples {
             | 200 EUR | false || 0 EUR | * |
             | 450 EUR | true || 15 EUR | 0 EUR |   # oversized never ships free
 
-        probe discount-boundary covers discount-tiers:
+        probe discount-boundary:
           given:
             customer.country = "PL"
           when:

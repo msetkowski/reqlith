@@ -20,6 +20,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 @IntegrationTest
@@ -67,11 +68,11 @@ class VerificationPagesIT(
         mvc.post("$base/VS-01/check") {
             with(login(owner))
             with(csrf())
-            param("source", "spec \"Cart\"\nrule free-shipping:\n  a == 1\nexample \"E\" covers free-shiping:\n  when:\n    go\n  expect:\n    a == 1\n")
+            param("source", "spec \"Cart\"\nrule free-shipping:\n  a == 1\nprobe p:\n  vary a in [1]\n  check rules free-shiping\n")
         }.andExpect {
             status { isOk() }
-            content { string(containsString("free-shiping in covers does not name a rule in this spec. Did you mean free-shipping?")) }
-            content { string(containsString("""data-goto-line="4" data-goto-column="20"""")) }
+            content { string(containsString("free-shiping in check rules does not name a rule in this spec. Did you mean free-shipping?")) }
+            content { string(containsString("""data-goto-line="6" data-goto-column="15"""")) }
             content { string(containsString("""id="spec-outline" hx-swap-oob="true"""")) }
             content { string(containsString("""<template id="spec-highlight-next" hx-swap-oob="true">""")) }
         }
@@ -157,21 +158,20 @@ class VerificationPagesIT(
             owner,
             project,
             spec.key,
-            "spec \"Refunds\"\nrule refund covers ${refund.key}:\n  a == 1\nexample \"Full refund\" covers refund:\n  when:\n    go\n  expect:\n    a == 1\n",
+            "spec \"Refunds\"\n  covers ${refund.key}\nrule refund:\n  a == 1\nexample \"Full refund\":\n  when:\n    go\n  expect:\n    a == 1\n",
             spec.rowVersion,
         )
         val base = "/p/${project.key}/verification"
 
         mvc.get("$base/coverage") { with(login(owner)) }.andExpect {
             status { isOk() }
-            content { string(containsString("""class="reach DIRECT" title="covers names it directly"""")) }
-            content { string(containsString("""class="reach VIA_RULE" title="through a rule it covers or checks"""")) }
-            content { string(containsString("Gaps · 1")) }
-            content { string(containsString("New example covering ${deadline.key}")) }
+            content { string(containsString("""class="reach COVERED" title="covered by this spec"""")) }
+            content { string(containsString("Not verified · 1")) }
+            content { string(containsString("New spec covering ${deadline.key}")) }
         }
         mvc.get("/p/${project.key}/e/${refund.key}") { with(login(owner)) }.andExpect {
             content { string(containsString("Verified by")) }
-            content { string(containsString("${spec.key} · Full refund")) }
+            content { string(containsString(""">Refunds</a>""")) }
         }
         mvc.get("/p/${project.key}/draft") { with(login(owner)) }.andExpect {
             content { string(containsString("Requirements without verification")) }
@@ -218,6 +218,7 @@ class VerificationPagesIT(
             param("title", "${deadline.key} · Deadline")
             param("covers", deadline.key)
         }.andExpect { redirectedUrl("$base/VS-02") }
-        mvc.get("$base/coverage") { with(login(owner)) }.andExpect { content { string(not(containsString("Gaps ·"))) } }
+        mvc.get("$base/coverage") { with(login(owner)) }.andExpect { content { string(not(containsString("Not verified ·"))) } }
+        assertContains(verification.get(project, "VS-02").source, "\n  covers ${deadline.key}\n")
     }
 }

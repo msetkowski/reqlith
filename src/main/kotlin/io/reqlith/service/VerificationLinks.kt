@@ -64,7 +64,7 @@ object VerificationLinks {
     /** SpecTest analysis plus the project rule: requirement keys in `covers` name requirements of this project. */
     fun analyze(analysis: Analysis, project: ProjectDocument): Analysis {
         val document = analysis.document ?: return analysis
-        val linkProblems = document.sections.flatMap { it.covers }.filter { it.isRequirement }.mapNotNull { ref ->
+        val linkProblems = document.covers.filter { it.isRequirement }.mapNotNull { ref ->
             val element = project.element(ref.text)
             when {
                 ref.text.startsWith("BL-") -> "Baseline requirements cannot be covered yet: cover the project's own requirements"
@@ -95,8 +95,8 @@ object VerificationLinks {
     fun writeConfirmed(confirmed: Map<String, ConfirmedRequirement>): String = json.writeValueAsString(confirmed.values.sortedBy { it.key })
 
     /** Requirement keys a spec covers that are requirements of the project, in order of first mention. */
-    fun coveredRequirements(document: SpecDocument?, project: ProjectDocument): List<DocElement> = document?.sections.orEmpty()
-        .flatMap { it.covers }.filter { it.isRequirement }.map { it.text }.distinct()
+    fun coveredRequirements(document: SpecDocument?, project: ProjectDocument): List<DocElement> = document?.covers.orEmpty()
+        .filter { it.isRequirement }.map { it.text }.distinct()
         .mapNotNull { project.element(it) }.filter { it.type in REQUIREMENT_TYPES }
 
     /**
@@ -117,77 +117,49 @@ object VerificationLinks {
     const val PROJECT_RULE = "Project"
 }
 
-/** A section of a verification spec ([index] within the spec), as a column of the coverage matrix. */
-data class CoverageColumn(val specKey: String, val specTitle: String, val index: Int, val section: Section, val rules: Map<String, RuleSection> = emptyMap()) {
-    val kind: String get() = section.kind
+/**
+ * A spec as a column of the coverage matrix: the requirements it covers, whether it has errors, and the covered
+ * requirements changed since it was confirmed against them.
+ */
+data class CoverageColumn(val specKey: String, val specTitle: String, val covers: Set<String>, val errors: Int, val changed: Set<String>) {
+    val hasProblems: Boolean get() = errors > 0
+
+    companion object {
+        fun of(row: VerificationRow) = CoverageColumn(
+            row.spec.key,
+            row.spec.title,
+            row.covered.map { it.key }.toSet(),
+            row.analysis.errors.size,
+            row.changes.map { it.key }.toSet(),
+        )
+    }
 }
 
-/** How a section reaches a requirement; the matrix draws DIRECT as a full and VIA_RULE as a half circle. */
-enum class Reach(val label: String) {
-    DIRECT("covers names it directly"),
-    VIA_RULE("through a rule it covers or checks"),
+/** How a spec covers a requirement: [label] explains the cell. */
+enum class CoverageState(val label: String) {
+    COVERED("covered by this spec"),
+    CHANGED("covered; the requirement changed since the spec was confirmed"),
+    PROBLEMS("covered, but the spec has problems"),
 }
-
-/** A section that verifies a requirement, and how. */
-data class Verifier(val column: CoverageColumn, val reach: Reach)
 
 /**
- * Which sections verify which requirements. Rules verify what they cover; examples and probes verify what they cover
- * directly and, through each rule they cover or check (`check rules`), what that rule covers. Rules applying as
- * invariants after every example (S11) are not counted. Specs with syntax errors verify nothing until fixed.
+ * Which specs verify which requirements. A spec verifies the requirements listed on its spec line; specs with
+ * syntax errors verify nothing until they are fixed (their text cannot be read).
  */
-class VerificationCoverage(val requirements: List<DocElement>, specs: List<Triple<String, String, SpecDocument?>>) {
-    val columns: List<CoverageColumn> = specs.flatMap { (key, title, document) ->
-        document?.sections.orEmpty().mapIndexed { index, section -> CoverageColumn(key, title, index, section, document!!.rules.associateBy { it.name }) }
-    }
-
-    // Declared before [reach], which uses it while the object is constructed.
-    private val requirementKeys = requirements.map { it.key }.toSet()
-
-    private val reach: List<Map<String, Reach>> = specs.flatMap { (_, _, document) ->
-        document?.sections.orEmpty().map { section -> reached(section, document!!) }
-    }
-
-    fun cell(requirementKey: String, column: Int): Reach? = reach[column][requirementKey]
-
-    fun verifiers(requirementKey: String): List<Verifier> = columns.indices.mapNotNull { i -> reach[i][requirementKey]?.let { Verifier(columns[i], it) } }
-
-    /** Requirements no section reaches. */
-    val unverified: List<DocElement> get() = requirements.filter { verifiers(it.key).isEmpty() }
-
-    /** Requirements reached only by rules and probes: no concrete example shows them. */
-    val withoutExample: List<DocElement>
-        get() = requirements.filter { r -> verifiers(r.key).let { v -> v.isNotEmpty() && v.none { it.column.section is ExampleSection } } }
-
-    /** Requirements a column reaches, and how. */
-    fun reached(column: Int): List<Pair<DocElement, Reach>> = requirements.mapNotNull { r -> cell(r.key, column)?.let { r to it } }
-
-    /** Columns that reach no requirement. */
-    val unlinked: List<CoverageColumn> get() = columns.filterIndexed { i, _ -> requirements.none { cell(it.key, i) != null } }
-
-    /** Unverified requirements, then those without an example. */
-    val gaps: List<DocElement> get() = unverified + withoutExample
-
-    /** Column groups for the matrix header: spec key and title with the number of its columns. */
-    val groups: List<Triple<String, String, Int>>
-        get() = columns.groupBy { it.specKey }.map { (key, cols) -> Triple(key, cols.first().specTitle, cols.size) }
-
-    private fun reached(section: Section, document: SpecDocument): Map<String, Reach> {
-        val rules = document.rules.associateBy { it.name }
-        fun requirementsOf(rule: RuleSection?) = rule?.covers.orEmpty().filter { it.isRequirement }.map { it.text }
-        val direct = section.covers.filter { it.isRequirement }.map { it.text }
-        val viaRules = when (section) {
-            is RuleSection -> emptyList()
-
-            is ExampleSection -> section.covers.filterNot { it.isRequirement }.flatMap { requirementsOf(rules[it.text]) }
-
-            is ProbeSection -> (
-                section.covers.filterNot { it.isRequirement }.map { it.text } +
-                    section.checks.filterIsInstance<CheckRules>().flatMap { c -> c.names.map { it.text } }
-                ).flatMap { requirementsOf(rules[it]) }
+class VerificationCoverage(val requirements: List<DocElement>, val columns: List<CoverageColumn>) {
+    fun cell(requirementKey: String, column: Int): CoverageState? {
+        val spec = columns[column]
+        return when {
+            requirementKey !in spec.covers -> null
+            spec.hasProblems -> CoverageState.PROBLEMS
+            requirementKey in spec.changed -> CoverageState.CHANGED
+            else -> CoverageState.COVERED
         }
-        return (viaRules.map { it to Reach.VIA_RULE } + direct.map { it to Reach.DIRECT })
-            .filter { it.first in requirementKeys }
-            .toMap() // direct entries come last, so they win
     }
+
+    /** Specs that cover the requirement. */
+    fun verifiers(requirementKey: String): List<CoverageColumn> = columns.filter { requirementKey in it.covers }
+
+    /** Requirements no spec covers. */
+    val unverified: List<DocElement> get() = requirements.filter { verifiers(it.key).isEmpty() }
 }

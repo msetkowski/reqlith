@@ -84,6 +84,7 @@ internal class AstBuilder(private val pre: Preprocessed, private val tokens: Buf
                 }
             },
             at = pos(ctx.start),
+            covers = spec.specCovers().flatMap { it.traceRef() }.map { TraceRef(it.text, it.identifier() == null, pos(it.start)) },
         )
     }
 

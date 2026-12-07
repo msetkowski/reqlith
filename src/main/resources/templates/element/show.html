@@ -67,10 +67,9 @@
                     <div class="card-body link-list">
                         <p class="muted" th:if="${verifiers.isEmpty()}">No verification spec covers this requirement yet.</p>
                         <div th:each="v : ${verifiers}">
-                            <span class="kind" th:text="${v.column.kind}">example</span>
-                            <a th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${v.column.specKey})}"
-                               th:text="|${v.column.specKey} · ${v.column.section.name}|">VS-01 · name</a>
-                            <span class="xs muted" th:if="${v.reach.name() == 'VIA_RULE'}">via rule</span>
+                            <span class="kind mono" th:text="${v.specKey}">VS-01</span>
+                            <a th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${v.specKey})}" th:text="${v.specTitle}">Title</a>
+                            <span class="badge danger" th:if="${v.hasProblems}">Problems</span>
                         </div>
                         <div class="banner warn" th:unless="${changedIn.isEmpty()}"
                              th:text="|Changed since ${#strings.listJoin(changedIn, ', ')} confirmed it|">Changed</div>

@@ -64,10 +64,10 @@ class VerificationService(
 
     fun coverage(rows: List<VerificationRow>, document: ProjectDocument) = VerificationCoverage(
         document.elements.filter { it.type in VerificationLinks.REQUIREMENT_TYPES },
-        rows.map { Triple(it.spec.key, it.spec.title, it.document) },
+        rows.map(CoverageColumn::of),
     )
 
-    /** Starts from a small example the author replaces; with [covers], the example covers that requirement. */
+    /** Starts from a small example the author replaces; with [covers], the spec covers that requirement. */
     @Transactional
     fun create(user: CurrentUser, project: Project, title: String, covers: String? = null): VerificationSpec {
         access.requireEditor(project, user)
@@ -147,9 +147,9 @@ class VerificationService(
         return replaced(user, project, spec, range, lines, rowVersion) { it.sections.getOrNull(index)?.let(SpecFormatter::section) }
     }
 
-    /** Structure editor: the spec line's name and the intent lines. */
+    /** Structure editor: the spec line's name, the requirements the spec covers (comma-separated) and the intent lines. */
     @Transactional
-    fun saveHeader(user: CurrentUser, project: Project, key: String, name: String, intent: String, rowVersion: Int): SectionSave {
+    fun saveHeader(user: CurrentUser, project: Project, key: String, name: String, covers: String, intent: String, rowVersion: Int): SectionSave {
         access.requireEditor(project, user)
         val spec = get(project, key)
         val (document, layout) = parsed(spec)
@@ -157,6 +157,8 @@ class VerificationService(
         val intentLines = intent.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val lines = buildList {
             add(SectionForm.Line("spec ${Strings.encode(name.trim())}" + document.version?.let { " version $it" }.orEmpty(), "name"))
+            val keys = covers.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct()
+            if (keys.isNotEmpty()) add(SectionForm.Line("  covers ${keys.joinToString(", ")}", "covers"))
             if (intentLines.isNotEmpty()) {
                 add(SectionForm.Line("", "intent"))
                 add(SectionForm.Line("intent:", "intent"))
@@ -293,12 +295,12 @@ class VerificationService(
         private val SPEC_LINE = Regex("""\A\s*spec\s+("(?:[^"\\\n]|\\.)*")""")
 
         fun template(title: String, covers: String? = null): String = """
-            |spec ${Strings.encode(title)} version ${SpecTest.LANGUAGE_VERSION}
+            |spec ${Strings.encode(title)} version ${SpecTest.LANGUAGE_VERSION}${covers?.let { "\n  covers $it" }.orEmpty()}
             |
             |intent:
             |  What this spec verifies and why.
             |
-            |example "First example"${covers?.let { " covers $it" }.orEmpty()}:
+            |example "First example":
             |  given:
             |    order.total = 100 EUR
             |  when:

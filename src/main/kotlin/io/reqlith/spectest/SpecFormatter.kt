@@ -20,6 +20,7 @@ internal object SpecFormatter {
         append("spec ").append(Strings.encode(document.name))
         document.version?.let { append(" version ").append(it) }
         append('\n')
+        if (document.covers.isNotEmpty()) append(I1).append("covers ").append(document.covers.joinToString(", ") { it.text }).append('\n')
         if (document.intent.isNotEmpty()) {
             append("\nintent:\n")
             document.intent.forEach { append(I1).append(it).append('\n') }

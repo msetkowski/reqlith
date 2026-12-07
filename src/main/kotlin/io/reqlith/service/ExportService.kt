@@ -125,9 +125,7 @@ class ExportService(
                 VerifiedRequirement(
                     r.key,
                     r.title,
-                    coverage.verifiers(r.key).map { v ->
-                        "${v.column.specKey} ${v.column.kind} ${v.column.section.name}" + if (v.reach == Reach.VIA_RULE) " (via rule)" else ""
-                    },
+                    coverage.verifiers(r.key).map { "${it.specKey} · ${it.specTitle}" },
                 )
             },
             rows.map { VerificationSpecText(it.spec.key, it.spec.title, it.spec.source, it.analysis.errors.size, it.changes.map { c -> c.key }) },

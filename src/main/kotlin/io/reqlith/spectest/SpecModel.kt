@@ -6,13 +6,24 @@ package io.reqlith.spectest
  * compare by content (the formatter's round trip relies on it).
  */
 
-data class SpecDocument(val name: String, val version: String?, val intent: List<String>, val sections: List<Section>, val at: Pos) {
+/**
+ * [covers]: the requirements the whole spec verifies (`covers` lines after the spec declaration). Sections no longer
+ * cover requirements; their own [Section.covers] is only read from old texts and reported by the checker.
+ */
+data class SpecDocument(
+    val name: String,
+    val version: String?,
+    val intent: List<String>,
+    val sections: List<Section>,
+    val at: Pos,
+    val covers: List<TraceRef> = emptyList(),
+) {
     val rules: List<RuleSection> get() = sections.filterIsInstance<RuleSection>()
     val examples: List<ExampleSection> get() = sections.filterIsInstance<ExampleSection>()
     val probes: List<ProbeSection> get() = sections.filterIsInstance<ProbeSection>()
 }
 
-/** A `covers` entry: a requirement key (REQ-101, FR-01) or the name of a rule of the same document. */
+/** A `covers` entry: a requirement key (REQ-101, FR-01), or (in old section clauses) the name of a rule. */
 data class TraceRef(val text: String, val isRequirement: Boolean, val at: Pos)
 
 sealed interface Section {

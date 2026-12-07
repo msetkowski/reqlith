@@ -20,9 +20,12 @@ private class Checks(private val document: SpecDocument) {
 
     fun run(): List<Problem> {
         version()
+        specCovers()
         uniqueNames()
         document.sections.forEach { section ->
-            section.covers.filterNot { it.isRequirement }.forEach { ruleRef(it.text, it.at, "covers") }
+            section.covers.firstOrNull()?.let {
+                problems += Problem(it.at, "Sections no longer have covers: list the requirements on the spec line (spec \"…\" then covers FR-01, FR-02)")
+            }
             when (section) {
                 is RuleSection -> section.statements.forEach { statement(it, changeAllowed = false, where = "a rule") }
                 is ExampleSection -> example(section)
@@ -30,6 +33,12 @@ private class Checks(private val document: SpecDocument) {
             }
         }
         return problems
+    }
+
+    private fun specCovers() {
+        document.covers.filterNot { it.isRequirement }.forEach {
+            problems += Problem(it.at, "${it.text} is not a requirement key: the spec covers requirements such as FR-01")
+        }
     }
 
     private fun version() {

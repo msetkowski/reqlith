@@ -29,8 +29,11 @@ class SpecFormatterTest {
                 | 450 EUR       | true           || 15 EUR         | 0 EUR          |  # oversized never ships free
             """.trimIndent().prependIndent("  ").removePrefix("  "),
         )
-        assertContains(formatted, "spec \"Cart: discounts and shipping\" version 0.5\n\nintent:\n  Discounts and free shipping for the cart.\n")
-        assertContains(formatted, "\n\nrule free-shipping covers REQ-102, REQ-103:\n  if cart.subtotal >= 200 EUR and not cart.oversized == true\n")
+        assertContains(formatted, "\n\nrule free-shipping:\n  if cart.subtotal >= 200 EUR and not cart.oversized == true\n")
+        assertContains(
+            formatted,
+            "spec \"Cart: discounts and shipping\" version 0.5\n  covers REQ-101, REQ-102, REQ-103, REQ-104\n\nintent:\n  Discounts and free shipping for the cart.\n",
+        )
         assertFalse(formatted.contains("# Rules hold"), "full-line comments are removed by preprocessing")
         assertFalse(formatted.lines().any { it.endsWith(" ") }, "no trailing spaces")
     }

@@ -363,26 +363,27 @@ class SampleData(
 
         private val SHOP_SPEC = """
             |spec "Cart: discounts and shipping" version 0.5
+            |  covers FR-01, FR-02, FR-03, FR-04
             |
             |intent:
             |  Discounts and free shipping for the cart.
             |  Prices in EUR.
             |
-            |rule discount-tiers covers FR-01:
+            |rule discount-tiers:
             |  Large carts of loyal customers are rewarded, never penalized
             |  if cart.subtotal >= 500 EUR and customer.tier in [GOLD, PLATINUM]
             |  then order.discount == cart.subtotal * 0.1 within 0.01 EUR
             |  else order.discount <= cart.subtotal * 0.05
             |  order.discount >= 0 EUR
             |
-            |rule free-shipping covers FR-02, FR-03:
+            |rule free-shipping:
             |  if cart.subtotal >= 200 EUR and not cart.oversized == true
             |  then order.shipping == 0 EUR
             |
-            |rule totals-consistent covers FR-04:
+            |rule totals-consistent:
             |  order.total == cart.subtotal - order.discount + order.shipping within 0.01 EUR
             |
-            |example "Gold customer with a large cart" covers discount-tiers, free-shipping:
+            |example "Gold customer with a large cart":
             |  given:
             |    customer.tier = GOLD
             |    customer.country = "PL"
@@ -398,7 +399,7 @@ class SampleData(
             |    customer.loyaltyPoints changed
             |    the confirmation shows the discount next to the total
             |
-            |example "Free shipping threshold" covers free-shipping, FR-02:
+            |example "Free shipping threshold":
             |  given:
             |    customer.tier = STANDARD
             |    shipping.base-rate = 15 EUR
@@ -410,7 +411,7 @@ class SampleData(
             |    | 200 EUR       | false          || 0 EUR          | *              |  # exactly at the threshold
             |    | 450 EUR       | true           || 15 EUR         | 0 EUR          |  # oversized never ships free
             |
-            |probe discount-boundary covers discount-tiers:
+            |probe discount-boundary:
             |  given:
             |    customer.country = "PL"
             |  when:
@@ -445,14 +446,15 @@ class SampleData(
 
         private val PAYMENTS_SPEC = """
             |spec "Payment status" version 0.5
+            |  covers FR-01, NFR-01
             |
             |intent:
             |  Partners read the status of their payments.
             |
-            |rule status-known covers FR-01:
+            |rule status-known:
             |  payment.status in [PENDING, PAID, FAILED, REFUNDED]
             |
-            |example "Paid payment" covers status-known:
+            |example "Paid payment":
             |  given:
             |    a partner with one captured payment
             |    payment.id = "PAY-1001"
@@ -463,7 +465,7 @@ class SampleData(
             |    response.code == 200
             |    payment.status == PAID
             |
-            |probe response-time covers NFR-01:
+            |probe response-time:
             |  vary request.concurrency from 1 to 50 step 7
             |  check response.duration <= 300 ms
             |

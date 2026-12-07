@@ -19,8 +19,9 @@ class SpecParserTest {
         assertEquals(listOf("Gold customer with a large cart", "Free shipping threshold"), doc.examples.map { it.name })
 
         val gold = doc.examples[0]
-        assertEquals(listOf("discount-tiers", "free-shipping"), gold.covers.map { it.text })
-        assertTrue(gold.covers.none { it.isRequirement })
+        assertEquals(listOf("REQ-101", "REQ-102", "REQ-103", "REQ-104"), doc.covers.map { it.text })
+        assertTrue(doc.covers.all { it.isRequirement })
+        assertTrue(doc.sections.all { it.covers.isEmpty() })
         assertEquals(listOf("add the customer's cart to checkout   # kept: free text", "confirm the order"), gold.actions.map { it.text })
         assertEquals(5, gold.expect!!.size)
         assertTrue(gold.expect!!.last() is Conditional)
@@ -30,7 +31,6 @@ class SpecParserTest {
         assertEquals(listOf("just below the threshold", null, "oversized never ships free"), table.rows.map { it.comment })
         assertNull(table.rows[0].outputs[1], "the wildcard")
         assertEquals(NumberValue("199.99", "EUR", Pos(0, 0)), table.rows[0].inputs[0])
-        assertEquals(listOf("REQ-102"), doc.examples[1].covers.filter { it.isRequirement }.map { it.text })
 
         val probe = doc.probes.single()
         assertEquals(

@@ -59,8 +59,9 @@ class VerificationStructureIT(
             status { isOk() }
             content { string(containsString("rule · invariant")) }
             content { string(containsString("""value="cart.subtotal &gt;= 500 EUR and customer.tier in [GOLD, PLATINUM]"""")) }
-            content { string(containsString("Illustrated by")) }
-            content { string(containsString("""<span class="se-gap">No example covers FR-04</span>""")) }
+            content { string(containsString("Checked by")) }
+            content { string(containsString("""<span class="se-kind">FR-04</span>""")) }
+            content { string(containsString("Requirements of this spec")) }
             content { string(containsString("Structure</a>")) }
         }
         mvc.get("$base?section=3") { with(login(owner)) }.andExpect {
@@ -71,7 +72,6 @@ class VerificationStructureIT(
             content { string(containsString("""name="actions[NEW_ROW]"""")) }
             content { string(containsString("""name="given[1].value" value="&quot;PL&quot;"""")) }
             content { string(containsString("""name="statements[1].within" value="0.01 EUR"""")) }
-            content { string(containsString("""<span class="se-via">via rule</span>""")) }
         }
         mvc.get("$base?section=4") { with(login(owner)) }.andExpect {
             content { string(containsString("example · cases")) }
@@ -102,7 +102,6 @@ class VerificationStructureIT(
             param("kind", "example")
             param("mode", "scenario")
             param("name", "Gold customer")
-            param("covers", "discount-tiers")
             param("given[0].path", "customer.tier")
             param("given[0].value", "GOLD")
             param("given[4].path", "")
@@ -121,7 +120,7 @@ class VerificationStructureIT(
         val saved = verification.get(project, key).source
         assertContains(
             saved,
-            "example \"Gold customer\" covers discount-tiers:\n  given:\n    customer.tier = GOLD\n  when:\n    confirm the order\n  expect:\n" +
+            "example \"Gold customer\":\n  given:\n    customer.tier = GOLD\n  when:\n    confirm the order\n  expect:\n" +
                 "    order.discount == 60 EUR\n    if order.coupon-code exists\n    then order.discount >= 60 EUR\n\nexample \"Free shipping threshold\"",
         )
         assertContains(saved, "# Rules hold in every state that contains their paths.", message = "comments outside the section stay")
