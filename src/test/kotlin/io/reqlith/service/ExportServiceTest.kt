@@ -43,7 +43,7 @@ class ExportServiceTest {
     }
     private val service = ExportService(
         versions, reviews, documents, users, MarkdownRenderer(), templates, pdf, cache,
-        Formats(UnitFixtures.clock, properties), baseline,
+        Formats(UnitFixtures.clock, properties), baseline, mockk<VerificationService>(),
     )
 
     private val project = UnitFixtures.project()

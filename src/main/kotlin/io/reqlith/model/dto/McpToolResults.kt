@@ -59,6 +59,45 @@ data class Traceability(
     val edges: List<TraceEdge>,
     val functionalWithoutScenario: List<String>,
     val brokenLinks: List<TraceEdge>,
+    /** Sections of the current verification specs that verify requirements of this version. */
+    val verifiedBy: List<TraceVerification> = emptyList(),
+    /** Business, stakeholder and solution requirements no section verifies. */
+    val unverifiedRequirements: List<String> = emptyList(),
+)
+
+/** [via]: the rule through which the section reaches the requirement, or null when `covers` names it directly. */
+data class TraceVerification(val requirement: String, val spec: String, val kind: String, val section: String, val via: String?)
+
+data class VerificationSpecSummary(
+    val key: String,
+    val title: String,
+    val rules: Int?,
+    val examples: Int?,
+    val probes: Int?,
+    val covers: List<String>,
+    val problems: Int,
+    /** Covered requirements changed since the spec was confirmed against them. */
+    val changedRequirements: List<String>,
+    val updatedAt: Instant,
+    val url: String,
+)
+
+data class SpecProblem(val line: Int, val column: Int, val rule: String?, val severity: String, val message: String)
+
+/** A covered requirement changed since the spec was confirmed: earlier title (null if never confirmed) and a unified diff. */
+data class RequirementChangeOut(val key: String, val title: String, val titleBefore: String?, val descriptionDiff: String)
+
+data class VerificationSpecDetail(
+    val project: String,
+    val key: String,
+    val title: String,
+    val language: String,
+    /** The SpecTest document as stored. */
+    val source: String,
+    val problems: List<SpecProblem>,
+    val covers: List<String>,
+    val changedRequirements: List<RequirementChangeOut>,
+    val url: String,
 )
 
 data class VersionSummary(

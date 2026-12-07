@@ -203,6 +203,15 @@ class VerificationPagesIT(
             content { string(not(containsString("covered requirement changed"))) }
         }
 
+        mvc.get("/p/${project.key}/export/download?version=draft&format=md&verification=true") { with(login(owner)) }.andExpect {
+            content { string(containsString("## Appendix C. Verification")) }
+            content { string(containsString("| `${deadline.key}` | Deadline | **Not verified** |")) }
+            content { string(containsString("```spectest\nspec \"Refunds\"")) }
+        }
+        mvc.get("/p/${project.key}/export") { with(login(owner)) }.andExpect {
+            content { string(containsString("""name="verification" value="true"""")) }
+        }
+
         mvc.post(base) {
             with(login(owner))
             with(csrf())

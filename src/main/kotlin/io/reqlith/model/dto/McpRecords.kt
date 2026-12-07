@@ -52,6 +52,9 @@ data class LinkRow(val system: String, val url: String, val label: String, val v
 /** A baseline non-functional requirement; it applies to every project. */
 data class BaselineRow(val key: String, val category: String, val title: String, val bodyMarkdown: String?, val updatedAt: Instant)
 
+/** A verification spec as stored: SpecTest text and what its covered requirements were confirmed against (JSON). */
+data class VerificationSpecRow(val key: String, val title: String, val source: String, val confirmedRequirements: String?, val updatedAt: Instant)
+
 data class RoleRow(val key: String, val name: String, val description: String?, val projects: List<String>)
 
 /** A document and where it came from. */

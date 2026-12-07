@@ -18,8 +18,6 @@ import io.reqlith.spectest.SpecTest
 import io.reqlith.spectest.Strings
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import tools.jackson.module.kotlin.jacksonMapperBuilder
-import tools.jackson.module.kotlin.readValue
 import java.time.Clock
 import java.time.Instant
 
@@ -45,8 +43,6 @@ class VerificationService(
     private val keyCounter: KeyCounter,
     private val clock: Clock,
 ) {
-    private val json = jacksonMapperBuilder().build()
-
     fun all(project: Project): List<VerificationSpec> = specs.findByProjectIdOrderByCreatedAt(project.id)
 
     fun count(project: Project): Int = specs.countByProjectId(project.id).toInt()
@@ -59,11 +55,10 @@ class VerificationService(
     /** SpecTest syntax and S1–S10, plus: requirement keys in `covers` are requirements of the project. */
     fun analyze(source: String, document: ProjectDocument): Analysis = VerificationLinks.analyze(SpecTest.analyze(source), document)
 
-    fun row(spec: VerificationSpec, document: ProjectDocument, source: String = spec.source): VerificationRow {
-        val analysis = analyze(source, document)
-        val covered = VerificationLinks.coveredRequirements(analysis.document, document)
-        return VerificationRow(spec, analysis, covered, VerificationLinks.changes(confirmed(spec), covered))
-    }
+    fun row(spec: VerificationSpec, document: ProjectDocument): VerificationRow =
+        VerificationLinks.inspect(spec.source, spec.confirmedRequirements, document).let { (analysis, covered, changes) ->
+            VerificationRow(spec, analysis, covered, changes)
+        }
 
     fun rows(project: Project, document: ProjectDocument): List<VerificationRow> = all(project).map { row(it, document) }
 
@@ -260,8 +255,7 @@ class VerificationService(
         logger.info { "Verification spec removed project=${project.key} spec=$key" }
     }
 
-    fun confirmed(spec: VerificationSpec): Map<String, ConfirmedRequirement> =
-        spec.confirmedRequirements?.let { json.readValue<List<ConfirmedRequirement>>(it) }.orEmpty().associateBy { it.key }
+    fun confirmed(spec: VerificationSpec): Map<String, ConfirmedRequirement> = VerificationLinks.readConfirmed(spec.confirmedRequirements)
 
     /** Problem count, and confirmations for newly covered requirements. While the text does not parse, they stay. */
     private fun record(spec: VerificationSpec, analysis: Analysis, document: ProjectDocument) {
@@ -272,7 +266,7 @@ class VerificationService(
     }
 
     private fun writeConfirmed(spec: VerificationSpec, confirmed: Map<String, ConfirmedRequirement>) {
-        spec.confirmedRequirements = json.writeValueAsString(confirmed.values.sortedBy { it.key })
+        spec.confirmedRequirements = VerificationLinks.writeConfirmed(confirmed)
     }
 
     private fun touch(spec: VerificationSpec, user: CurrentUser) {

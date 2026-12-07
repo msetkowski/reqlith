@@ -18,6 +18,7 @@ import io.reqlith.service.BaselineService
 import io.reqlith.service.ElementService
 import io.reqlith.service.ProjectService
 import io.reqlith.service.ReviewService
+import io.reqlith.service.VerificationService
 import io.reqlith.support.Fixtures
 import io.reqlith.support.MsSqlContainerConfig
 import io.reqlith.support.TestUsers
@@ -58,6 +59,7 @@ class McpServerIT(
     @Autowired private val readOnly: McpReadOnlyDatabase,
     @Autowired private val jdbc: JdbcClient,
     @Autowired private val baseline: BaselineService,
+    @Autowired private val verification: VerificationService,
 ) {
     private val clients = mutableListOf<McpSyncClient>()
 
@@ -110,6 +112,46 @@ class McpServerIT(
     }
 
     @Test
+    fun `agents read verification specs and coverage, against the current specs`() {
+        val (key, token) = approvedProject()
+        val project = projects.get(key)
+        val author = users.create("Vera Verifier")
+        fixtures.addMember(project, author, MemberRole.CONTRIBUTOR)
+        val spec = verification.create(author, project, "Refunds")
+        verification.update(
+            author,
+            project,
+            spec.key,
+            "spec \"Refunds\"\nrule refund covers FR-01:\n  refund.days <= 30\nexample \"Late refund\" covers refund:\n  when:\n    ask after 20 days\n" +
+                "  expect:\n    refund.status == PAID\n",
+            spec.rowVersion,
+        )
+        elements.update(
+            author,
+            projects.get(key),
+            "FR-01",
+            ElementContent("Request refund", "Refund within 45 days", null, setOf("ux"), setOf(TraceLink(LinkKind.DERIVED_FROM, "BR-01"))),
+            elements.get(projects.get(key), "FR-01").rowVersion,
+        )
+        val mcp = client(token)
+
+        val list = mcp.call("list_verification_specs", "project" to key).text()
+        assertContains(list, "\"key\":\"VS-01\"")
+        assertContains(list, "\"rules\":1,\"examples\":1,\"probes\":0,\"covers\":[\"FR-01\"],\"problems\":0,\"changedRequirements\":[\"FR-01\"]")
+
+        val detail = mcp.call("get_verification_spec", "project" to key, "key" to "vs-01").text()
+        assertContains(detail, "rule refund covers FR-01:")
+        assertContains(detail, "\"titleBefore\":\"Request refund\"")
+        assertContains(detail, "-Refund within 30 days")
+        assertContains(detail, "+Refund within 45 days")
+        assertTrue(mcp.call("get_verification_spec", "project" to key, "key" to "VS-99").isError)
+
+        val trace = mcp.call("get_traceability", "project" to key).text()
+        assertContains(trace, "{\"requirement\":\"FR-01\",\"spec\":\"VS-01\",\"kind\":\"example\",\"section\":\"Late refund\",\"via\":\"refund\"}")
+        assertContains(trace, "\"unverifiedRequirements\":[\"BR-01\"]")
+    }
+
+    @Test
     fun `agents read approved content by default and the draft only on request`() {
         val (key, token) = approvedProject()
         val mcp = client(token)
@@ -118,6 +160,7 @@ class McpServerIT(
             setOf(
                 "list_projects", "get_prd", "search_requirements", "get_requirement", "get_traceability", "list_versions",
                 "diff_versions", "get_review_status", "get_external_links", "list_roles", "list_baseline_requirements",
+                "list_verification_specs", "get_verification_spec",
             ),
             mcp.listTools().tools().map { it.name() }.toSet(),
         )

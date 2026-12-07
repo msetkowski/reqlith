@@ -13,6 +13,9 @@ import io.reqlith.spectest.Problem
 import io.reqlith.spectest.RuleSection
 import io.reqlith.spectest.Section
 import io.reqlith.spectest.SpecDocument
+import io.reqlith.spectest.SpecTest
+import tools.jackson.module.kotlin.jacksonMapperBuilder
+import tools.jackson.module.kotlin.readValue
 import java.security.MessageDigest
 
 /*
@@ -77,6 +80,20 @@ object VerificationLinks {
         return Analysis(document, (analysis.problems + linkProblems).sortedWith(compareBy({ it.line }, { it.column })))
     }
 
+    private val json = jacksonMapperBuilder().build()
+
+    /** Analysis, covered requirements and their changes for a spec's [source] and stored confirmations (JSON). */
+    fun inspect(source: String, confirmedJson: String?, project: ProjectDocument): Triple<Analysis, List<DocElement>, List<RequirementChange>> {
+        val analysis = analyze(SpecTest.analyze(source), project)
+        val covered = coveredRequirements(analysis.document, project)
+        return Triple(analysis, covered, changes(readConfirmed(confirmedJson), covered))
+    }
+
+    fun readConfirmed(confirmedJson: String?): Map<String, ConfirmedRequirement> =
+        confirmedJson?.let { json.readValue<List<ConfirmedRequirement>>(it) }.orEmpty().associateBy { it.key }
+
+    fun writeConfirmed(confirmed: Map<String, ConfirmedRequirement>): String = json.writeValueAsString(confirmed.values.sortedBy { it.key })
+
     /** Requirement keys a spec covers that are requirements of the project, in order of first mention. */
     fun coveredRequirements(document: SpecDocument?, project: ProjectDocument): List<DocElement> = document?.sections.orEmpty()
         .flatMap { it.covers }.filter { it.isRequirement }.map { it.text }.distinct()
@@ -101,7 +118,7 @@ object VerificationLinks {
 }
 
 /** A section of a verification spec ([index] within the spec), as a column of the coverage matrix. */
-data class CoverageColumn(val specKey: String, val specTitle: String, val index: Int, val section: Section) {
+data class CoverageColumn(val specKey: String, val specTitle: String, val index: Int, val section: Section, val rules: Map<String, RuleSection> = emptyMap()) {
     val kind: String get() = section.kind
 }
 
@@ -121,7 +138,7 @@ data class Verifier(val column: CoverageColumn, val reach: Reach)
  */
 class VerificationCoverage(val requirements: List<DocElement>, specs: List<Triple<String, String, SpecDocument?>>) {
     val columns: List<CoverageColumn> = specs.flatMap { (key, title, document) ->
-        document?.sections.orEmpty().mapIndexed { index, section -> CoverageColumn(key, title, index, section) }
+        document?.sections.orEmpty().mapIndexed { index, section -> CoverageColumn(key, title, index, section, document!!.rules.associateBy { it.name }) }
     }
 
     // Declared before [reach], which uses it while the object is constructed.

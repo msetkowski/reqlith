@@ -1,8 +1,14 @@
 package io.reqlith.model.dto
 
-data class ExportOptions(val traceabilityMatrix: Boolean = true, val approvalRecord: Boolean = true, val reviewComments: Boolean = false) {
+/** [verification]: the verification appendix, for working-copy exports only (specs are not versioned). */
+data class ExportOptions(
+    val traceabilityMatrix: Boolean = true,
+    val approvalRecord: Boolean = true,
+    val reviewComments: Boolean = false,
+    val verification: Boolean = false,
+) {
     /** Stable cache key component. */
-    val key: String get() = "t${traceabilityMatrix.bit()}a${approvalRecord.bit()}c${reviewComments.bit()}"
+    val key: String get() = "t${traceabilityMatrix.bit()}a${approvalRecord.bit()}c${reviewComments.bit()}" + if (verification) "v1" else ""
 
     private fun Boolean.bit() = if (this) 1 else 0
 }
@@ -34,4 +40,13 @@ data class PrdInput(
     val notes: List<ReviewNote>,
     /** The current global baseline and which items the project marked as not relevant; neither is versioned with the project. */
     val baseline: List<BaselineItem> = emptyList(),
+    /** Verification coverage and specs; only for the working copy. */
+    val verification: VerificationAppendix? = null,
 )
+
+/** A requirement with the sections that verify it ("VS-01 example Title (via rule)"); none means not verified. */
+data class VerifiedRequirement(val key: String, val title: String, val verifiers: List<String>)
+
+data class VerificationSpecText(val key: String, val title: String, val source: String, val problems: Int, val changedRequirements: List<String>)
+
+data class VerificationAppendix(val requirements: List<VerifiedRequirement>, val specs: List<VerificationSpecText>)

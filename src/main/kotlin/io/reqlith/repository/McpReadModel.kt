@@ -16,6 +16,7 @@ import io.reqlith.model.dto.ProjectRow
 import io.reqlith.model.dto.ResolvedDocument
 import io.reqlith.model.dto.RoleRow
 import io.reqlith.model.dto.SuggestionRow
+import io.reqlith.model.dto.VerificationSpecRow
 import io.reqlith.model.dto.VersionRow
 import io.reqlith.model.entity.BaselineCategory
 import io.reqlith.model.entity.ElementType
@@ -159,6 +160,21 @@ class McpReadModel(database: McpReadOnlyDatabase, private val codec: SnapshotCod
             .query { rs, _ -> rs.getString("baseline_key") to rs.getString("reason") }
             .list()
             .toMap()
+
+    /** Verification specs of a project, oldest first (as in the UI). They always refer to the working copy. */
+    fun verificationSpecs(project: ProjectRow): List<VerificationSpecRow> = jdbc.sql(
+        "select spec_key, title, source, confirmed_requirements, updated_at from verification_spec where project_id = ? order by created_at",
+    ).param(project.id)
+        .query { rs, _ ->
+            VerificationSpecRow(
+                rs.getString("spec_key"),
+                rs.getString("title"),
+                rs.getString("source"),
+                rs.getString("confirmed_requirements"),
+                rs.instant("updated_at")!!,
+            )
+        }
+        .list()
 
     /** The working copy, assembled the same way as ProjectDocumentService (sorted, normalized). */
     private fun workingCopy(project: ProjectRow): ProjectDocument {
