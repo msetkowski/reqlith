@@ -144,11 +144,16 @@ mvnd spring-boot:run -Dspring-boot.run.profiles=local    # or: ./mvnw spring-boo
 
 Open <http://localhost:8080> and sign in as `owner1` / `password`.
 
+The `local` profile loads sample data at startup when it is missing: an NFR baseline and two projects.
+*Online shop: cart discounts and shipping* is approved as v1 with a change after it, and has a verification spec
+that shows the change. *Payment status API* is a draft that marks the usability and accessibility baseline as not
+relevant. Turn it off with `REQLITH_SAMPLE_DATA=false`.
+
 | Test user | Use it for |
 |---|---|
-| `owner1` | owner of the sample project |
-| `owner2`, `contrib1` | second owner, contributor |
-| `reviewer1`, `reviewer2` | reviewers |
+| `owner1` | owner of the online shop sample project |
+| `owner2`, `contrib1` | owner of the payment API sample project, contributor to both |
+| `reviewer1`, `reviewer2` | reviewers (both approved the online shop v1) |
 | `viewer1` | read-only user |
 | `architect1` | architect: maintains the NFR baseline |
 
