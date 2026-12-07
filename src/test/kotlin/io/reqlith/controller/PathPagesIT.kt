@@ -130,4 +130,71 @@ class PathPagesIT(
             content { string(containsString("· parallel with 1A")) }
         }
     }
+
+    @Test
+    fun `steps, phases and teams are edited from the map page`() {
+        val owner = users.create("Olive Owens")
+        val project = fixtures.project(owner)
+        paths.create(owner, project)
+        val plan = paths.plan(project)!!
+        val review = plan.columns.first { it.name == "Review" }
+        val qa = plan.lanes.first { it.name == "QA" }
+        val base = "/p/${project.key}/path"
+
+        mvc.get("$base?add=${qa.id}:${review.id}") { with(login(owner)) }.andExpect {
+            content { string(containsString("New step")) }
+            content { string(containsString("""<option value="${qa.id}" selected="selected">QA</option>""")) }
+        }
+        val created = mvc.post("$base/steps") {
+            with(login(owner))
+            with(csrf())
+            param("title", "Test design")
+            param("laneId", qa.id.toString())
+            param("columnId", review.id.toString())
+            param("automated", "true")
+            param("workDays", "2,5")
+            param("waitDays", "")
+            param("bottleneck", "true")
+        }.andReturn().response.redirectedUrl!!
+        val step = paths.plan(project)!!.steps.single().step
+        assertEquals("$base?step=${step.id}#step-editor", created)
+        assertEquals(BigDecimal("2.5") to BigDecimal("0.0"), step.workDays to step.waitDays)
+
+        mvc.post("$base/steps/${step.id}") {
+            with(login(owner))
+            with(csrf())
+            param("title", "Test design")
+            param("laneId", qa.id.toString())
+            param("columnId", review.id.toString())
+            param("workDays", "two")
+            param("waitDays", "1")
+        }.andExpect {
+            status { isOk() }
+            content { string(containsString("Work: enter days as a number, e.g. 3 or 0.5")) }
+            content { string(containsString("""value="two"""")) }
+        }
+
+        mvc.get("$base?structure=true") { with(login(owner)) }.andExpect {
+            content { string(containsString("Phases and teams")) }
+            content { string(containsString("Remove Review and its 1 step?")) }
+        }
+        mvc.post("$base/columns") {
+            with(login(owner))
+            with(csrf())
+            param("name", "Operate")
+            param("note", "After release")
+        }.andExpect { redirectedUrl("$base?structure=true#structure") }
+        mvc.post("$base/lanes") {
+            with(login(owner))
+            with(csrf())
+            param("name", " ")
+        }.andExpect { flash { attribute("structureError", "Give it a name") } }
+        assertEquals("Operate", paths.plan(project)!!.columns.last().name)
+
+        mvc.post("$base/steps/${step.id}/delete") {
+            with(login(owner))
+            with(csrf())
+        }.andExpect { redirectedUrl(base) }
+        assertEquals(emptyList(), paths.plan(project)!!.steps)
+    }
 }
