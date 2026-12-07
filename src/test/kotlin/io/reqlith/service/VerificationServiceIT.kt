@@ -27,6 +27,7 @@ class VerificationServiceIT(
     @Autowired private val versions: VersionService,
     @Autowired private val users: TestUsers,
     @Autowired private val fixtures: Fixtures,
+    @Autowired private val documents: ProjectDocumentService,
 ) {
     @Test
     fun `specs start from a valid template and keep what was typed, errors included`() {
@@ -83,5 +84,52 @@ class VerificationServiceIT(
         assertFailsWith<ValidationException> {
             verification.update(owner, approved, spec.key, "x".repeat(VerificationService.MAX_LENGTH + 1), verification.get(approved, spec.key).rowVersion)
         }
+    }
+
+    @Test
+    fun `requirement changes show on covering specs until dismissed`() {
+        val owner = users.create("Olive Owens")
+        val project = fixtures.project(owner)
+        val refund = elements.create(owner, project, ElementType.FR, ElementContent("Refund", "Pay back the amount", null, emptySet(), emptySet()))
+        val deadline = elements.create(owner, project, ElementType.FR, ElementContent("Deadline", "Within 14 days", null, emptySet(), emptySet()))
+        val spec = verification.create(owner, project, "Refunds", covers = refund.key)
+        assertTrue(spec.source.contains("example \"First example\" covers ${refund.key}:"))
+        fun row() = verification.row(verification.get(project, spec.key), documents.fromWorkingCopy(projects.get(project.key)))
+        assertEquals(listOf(refund.key), row().covered.map { it.key })
+        assertEquals(emptyList(), row().changes)
+
+        elements.update(
+            owner,
+            projects.get(project.key),
+            refund.key,
+            ElementContent("Refund", "Pay back the full amount", null, emptySet(), emptySet()),
+            refund.rowVersion,
+        )
+        assertEquals(listOf(refund.key), row().changes.map { it.key })
+        val withDeadline = verification.get(project, spec.key).let {
+            verification.update(
+                owner,
+                project,
+                spec.key,
+                it.source.replace("covers ${refund.key}:", "covers ${refund.key}, ${deadline.key}, FR-99:"),
+                it.rowVersion,
+            )
+        }
+        assertEquals(1, withDeadline.problemCount, "FR-99 is not a requirement of the project")
+        assertEquals(listOf(refund.key), row().changes.map { it.key }, "saving does not dismiss; the new requirement starts confirmed")
+
+        verification.dismiss(owner, project, spec.key, refund.key)
+        assertEquals(emptyList(), row().changes)
+        elements.update(
+            owner,
+            projects.get(project.key),
+            deadline.key,
+            ElementContent("Deadline", "Within 30 days", null, emptySet(), emptySet()),
+            deadline.rowVersion,
+        )
+        verification.dismiss(owner, project, spec.key, null)
+        assertEquals(emptyList(), row().changes)
+
+        assertFailsWith<ValidationException> { verification.create(owner, project, "Nope", covers = "SC-01") }
     }
 }

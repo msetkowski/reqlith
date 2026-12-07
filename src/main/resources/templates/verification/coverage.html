@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Coverage · ${project.title}|">Coverage</title>
+</head>
+<body>
+<!--/* Coverage matrix: the project's requirements against every section of every spec. Model: coverage (VerificationCoverage), canEditSpecs. */-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <a th:href="@{/}">Projects</a>
+    <span aria-hidden="true">/</span>
+    <span th:text="${project.workspace.name}">Workspace</span>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/draft(k=${project.key})}" th:text="${project.title}">Project</a>
+    <span aria-hidden="true">/</span>
+    <a th:href="@{/p/{k}/verification(k=${project.key})}">Verification</a>
+    <span aria-hidden="true">/</span>
+    <span class="current">Coverage</span>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <span class="key" th:text="|${project.key} · Verification|">KEY</span>
+                <h1 class="h-sm">Coverage matrix</h1>
+                <p class="summary">One requirement can be verified by many sections, and one section can reach many requirements.
+                    Coverage comes from <span class="mono">covers</span> clauses and <span class="mono">check rules</span>.
+                    Specs with syntax errors count once they are fixed.</p>
+            </div>
+            <div class="row"><a class="btn sm" th:href="@{/p/{k}/verification(k=${project.key})}">All specs</a></div>
+        </section>
+
+        <section class="card coverage" aria-label="Matrix">
+            <div class="empty" th:if="${coverage.requirements.isEmpty()}">This project has no business, stakeholder or solution requirements yet.</div>
+            <div class="table-wrap" th:unless="${coverage.requirements.isEmpty()}">
+                <table class="data">
+                    <thead>
+                    <tr>
+                        <th></th>
+                        <th class="group" th:each="g : ${coverage.groups}" th:colspan="${g.third}">
+                            <a th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${g.first})}" th:title="${g.second}" th:text="${g.first}">VS-01</a>
+                        </th>
+                        <th></th>
+                    </tr>
+                    <tr>
+                        <th>Requirement</th>
+                        <th class="col" th:each="c : ${coverage.columns}" th:title="|${c.kind} ${c.section.name}|">
+                            <div class="xs muted mono" th:text="${c.kind}">rule</div>
+                            <span th:classappend="${c.kind == 'example'} ? '' : 'mono'" th:text="${#strings.abbreviate(c.section.name, 24)}">name</span>
+                        </th>
+                        <th>Verified by</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${coverage.requirements}" th:with="verifiers=${coverage.verifiers(r.key)}">
+                        <td>
+                            <a class="mono" th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${r.key})}" th:text="${r.key}">FR-01</a>
+                            <div class="xs muted" th:text="${r.title}">Title</div>
+                        </td>
+                        <td class="cell" th:each="c, i : ${coverage.columns}" th:with="reach=${coverage.cell(r.key, i.index)}">
+                            <span th:if="${reach != null}" class="reach" th:classappend="${reach.name()}" th:title="${reach.label}" role="img"
+                                  th:attr="aria-label=${reach.label}"></span>
+                        </td>
+                        <td>
+                            <span class="danger-text" th:if="${verifiers.isEmpty()}">Not verified</span>
+                            <th:block th:unless="${verifiers.isEmpty()}">
+                                <span th:text="${verifiers.size()}">3</span>
+                                <span class="warn-text small" th:if="${#lists.contains(coverage.withoutExample, r)}">· no example</span>
+                            </th:block>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-body small muted" style="border-top: 1px solid var(--line)" th:unless="${coverage.requirements.isEmpty()}">
+                <div class="row" style="gap: 20px">
+                    <span><span class="reach DIRECT" aria-hidden="true"></span> covers names it directly</span>
+                    <span><span class="reach VIA_RULE" aria-hidden="true"></span> through a rule it covers or checks</span>
+                    <span>Rules that apply as invariants after every example are not counted.</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="card" th:unless="${coverage.gaps.isEmpty()}" aria-label="Gaps">
+            <div class="card-head"><h2 class="h-sm" th:text="|Gaps · ${coverage.gaps.size()}|">Gaps</h2></div>
+            <div class="table-wrap">
+                <table class="data">
+                    <tbody>
+                    <tr th:each="r : ${coverage.gaps}">
+                        <td class="mono" style="width: 1%; white-space: nowrap"><a th:href="@{/p/{k}/e/{ek}(k=${project.key},ek=${r.key})}" th:text="${r.key}">FR-01</a></td>
+                        <td th:text="${r.title}">Title</td>
+                        <td th:with="unverified=${#lists.contains(coverage.unverified, r)}">
+                            <span th:classappend="${unverified} ? 'danger-text' : 'warn-text'"
+                                  th:text="${unverified} ? 'Not verified' : 'Verified by rules or probes only, no example'">Not verified</span>
+                        </td>
+                        <td style="text-align: right" th:if="${canEditSpecs}">
+                            <form method="post" th:action="@{/p/{k}/verification(k=${project.key})}">
+                                <input type="hidden" name="title" th:value="${#strings.abbreviate(r.key + ' · ' + r.title, 300)}">
+                                <input type="hidden" name="covers" th:value="${r.key}">
+                                <button class="btn sm" type="submit" th:text="|New example covering ${r.key}|">New example</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+</body>
+</html>

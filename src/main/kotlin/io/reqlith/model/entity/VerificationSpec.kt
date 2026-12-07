@@ -34,6 +34,10 @@ class VerificationSpec(
     @Column(name = "updated_by", nullable = false)
     var updatedBy: UUID,
 ) : AbstractEntity() {
+    /** JSON: what each covered requirement looked like when last confirmed (see VerificationService). */
+    @Column(name = "confirmed_requirements")
+    var confirmedRequirements: String? = null
+
     @Version
     @Column(name = "row_version", nullable = false)
     var rowVersion: Int = 0

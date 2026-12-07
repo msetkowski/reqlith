@@ -2,7 +2,7 @@ package io.reqlith.controller
 
 import io.reqlith.exception.ValidationException
 import io.reqlith.model.dto.CurrentUser
-import io.reqlith.model.dto.VerificationRow
+import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.entity.Project
 import io.reqlith.model.entity.VerificationSpec
 import io.reqlith.service.ProjectDocumentService
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.servlet.mvc.support.RedirectAttributes
 
-/** Verification specs of a project: the list and the text editor with live checking. */
+/** Verification specs of a project: the list, the coverage matrix and the text editor with live checking. */
 @Controller
 class VerificationController(
     private val projects: ProjectService,
@@ -29,14 +29,32 @@ class VerificationController(
     @GetMapping("/p/{key}/verification")
     fun list(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, model: Model): String {
         val project = projects.get(key)
-        populate(model, project, user)
-        model.addAttribute("rows", verification.all(project).map { VerificationRow(it, SpecTest.parse(it.source).document) })
+        val document = populate(model, project, user)
+        val rows = verification.rows(project, document)
+        model.addAttribute("rows", rows)
+        model.addAttribute("coverage", verification.coverage(rows, document))
         return "verification/list"
     }
 
+    /** Requirements against every section of every spec, with the gaps. */
+    @GetMapping("/p/{key}/verification/coverage")
+    fun coverage(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, model: Model): String {
+        val project = projects.get(key)
+        val document = populate(model, project, user)
+        model.addAttribute("coverage", verification.coverage(verification.rows(project, document), document))
+        return "verification/coverage"
+    }
+
+    /** [covers]: start with an example covering this requirement (from a gap in the coverage matrix). */
     @PostMapping("/p/{key}/verification")
-    fun create(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @RequestParam title: String, model: Model): String = try {
-        "redirect:/p/$key/verification/${verification.create(user, projects.get(key), title).key}"
+    fun create(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        @RequestParam title: String,
+        @RequestParam(required = false) covers: String?,
+        model: Model,
+    ): String = try {
+        "redirect:/p/$key/verification/${verification.create(user, projects.get(key), title, covers).key}"
     } catch (e: ValidationException) {
         model.addAttribute("error", e)
         model.addAttribute("newTitle", title)
@@ -77,9 +95,22 @@ class VerificationController(
     /** Live check while typing: problems, outline and highlighting of the unsaved text (HTMX fragment). */
     @PostMapping("/p/{key}/verification/{spec}/check")
     fun check(@PathVariable key: String, @PathVariable spec: String, @RequestParam source: String, model: Model): String {
-        verification.get(projects.get(key), spec)
-        live(model, source)
+        val project = projects.get(key)
+        verification.get(project, spec)
+        live(model, source, documents.fromWorkingCopy(project))
         return "verification/show :: live"
+    }
+
+    /** Dismisses one requirement change, or all of them without [requirement]. */
+    @PostMapping("/p/{key}/verification/{spec}/dismiss")
+    fun dismiss(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        @PathVariable spec: String,
+        @RequestParam(required = false) requirement: String?,
+    ): String {
+        verification.dismiss(user, projects.get(key), spec, requirement)
+        return "redirect:/p/$key/verification/${spec.uppercase()}"
     }
 
     @PostMapping("/p/{key}/verification/{spec}/delete")
@@ -89,25 +120,29 @@ class VerificationController(
     }
 
     private fun editor(model: Model, project: Project, user: CurrentUser, spec: VerificationSpec, source: String, rowVersion: Int = spec.rowVersion): String {
-        populate(model, project, user)
+        val document = populate(model, project, user)
         model.addAttribute("spec", spec)
+        // Changes are against the saved text: what the spec was confirmed with.
+        model.addAttribute("row", verification.row(spec, document))
         model.addAttribute("source", source)
         model.addAttribute("rowVersion", rowVersion)
         model.addAttribute("gutter", (1..source.removeSuffix("\n").count { it == '\n' } + 1).joinToString("\n"))
-        live(model, source)
+        live(model, source, document)
         return "verification/show"
     }
 
-    private fun live(model: Model, source: String) {
-        val analysis = SpecTest.analyze(source)
+    private fun live(model: Model, source: String, document: ProjectDocument) {
+        val analysis = verification.analyze(source, document)
         model.addAttribute("analysis", analysis)
         model.addAttribute("document", analysis.document)
         model.addAttribute("highlight", SpecTest.highlight(source))
     }
 
-    private fun populate(model: Model, project: Project, user: CurrentUser) {
-        support.populate(model, project, user, documents.fromWorkingCopy(project), active = "verification")
+    private fun populate(model: Model, project: Project, user: CurrentUser): ProjectDocument {
+        val document = documents.fromWorkingCopy(project)
+        support.populate(model, project, user, document, active = "verification")
         model.addAttribute("canEditSpecs", verification.canEdit(project, user))
         model.addAttribute("specTestVersion", SpecTest.LANGUAGE_VERSION)
+        return document
     }
 }

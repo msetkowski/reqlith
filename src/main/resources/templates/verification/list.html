@@ -5,7 +5,7 @@
     <title th:text="|Verification · ${project.title}|">Verification</title>
 </head>
 <body>
-<!--/* Verification specs of a project. Model: rows (VerificationRow), canEditSpecs, optional error and newTitle. */-->
+<!--/* Verification specs of a project. Model: rows (VerificationRow), coverage (VerificationCoverage), canEditSpecs, optional error and newTitle. */-->
 <nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
     <th:block th:replace="~{fragments/project :: crumbs('Verification')}"></th:block>
 </nav>
@@ -17,11 +17,13 @@
         <section class="card">
             <div class="card-head">
                 <h2>Verification specs</h2>
-                <span class="small muted" th:text="|SpecTest ${specTestVersion}|">SpecTest 0.5</span>
+                <a class="btn sm" th:href="@{/p/{k}/verification/coverage(k=${project.key})}">Coverage matrix</a>
             </div>
             <div class="card-body small muted" style="border-bottom: 1px solid var(--line)">
                 Rules, examples and probes written in SpecTest that cover this project's requirements. They always refer to the
                 latest working copy and are not part of approved versions, so they can be changed in any state.
+                <span th:if="${!coverage.requirements.isEmpty()}"
+                      th:text="|${coverage.requirements.size() - coverage.unverified.size()} of ${coverage.requirements.size()} requirements are verified.|">3 of 5</span>
             </div>
             <div class="empty" th:if="${rows.isEmpty()}">No verification specs yet.</div>
             <div class="table-wrap" th:unless="${rows.isEmpty()}">
@@ -35,11 +37,16 @@
                         <td><a th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${r.spec.key})}" style="text-decoration: none; font-weight: 500"
                                th:text="${r.spec.title}">Title</a></td>
                         <td class="small muted" th:text="${r.sections ?: '—'}">2 rules · 1 example · 0 probes</td>
-                        <td class="mono xs" th:text="${r.requirementKeys.isEmpty()} ? '—' : ${#strings.listJoin(r.requirementKeys, ', ')}">FR-01</td>
+                        <td class="mono xs" th:text="${r.covered.isEmpty()} ? '—' : ${#strings.listJoin(r.covered.![key], ', ')}">FR-01</td>
                         <td>
-                            <span class="badge approved" th:if="${r.spec.problemCount == 0}">Valid</span>
-                            <span class="badge danger" th:unless="${r.spec.problemCount == 0}"
-                                  th:text="${r.spec.problemCount == 1} ? '1 problem' : |${r.spec.problemCount} problems|">2 problems</span>
+                            <div class="row" style="gap: 4px">
+                                <span class="badge approved" th:if="${r.analysis.errors.isEmpty()}">Valid</span>
+                                <span class="badge danger" th:unless="${r.analysis.errors.isEmpty()}"
+                                      th:text="${r.analysis.errors.size() == 1} ? '1 problem' : |${r.analysis.errors.size()} problems|">2 problems</span>
+                                <span class="badge review" th:unless="${r.changes.isEmpty()}"
+                                      th:title="|Changed since confirmed: ${#strings.listJoin(r.changes.![key], ', ')}|"
+                                      th:text="|${r.changes.size()} changed|">1 changed</span>
+                            </div>
                         </td>
                         <td class="muted" th:text="${@formats.date(r.spec.updatedAt)}">date</td>
                     </tr>

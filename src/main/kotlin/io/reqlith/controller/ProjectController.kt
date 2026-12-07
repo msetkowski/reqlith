@@ -20,6 +20,7 @@ import io.reqlith.service.ProjectDocumentService
 import io.reqlith.service.ProjectService
 import io.reqlith.service.ReviewService
 import io.reqlith.service.UserService
+import io.reqlith.service.VerificationService
 import io.reqlith.service.VersionService
 import io.reqlith.service.WorkspaceService
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -42,6 +43,7 @@ class ProjectController(
     private val links: ExternalLinkService,
     private val access: ProjectAccess,
     private val support: ProjectViewSupport,
+    private val verification: VerificationService,
 ) {
     @GetMapping("/projects/new")
     fun newProject(model: Model): String {
@@ -103,6 +105,11 @@ class ProjectController(
         model.addAttribute("modified", elements.all(project).associate { it.key to it.updatedAt })
         model.addAttribute("brokenLinks", document.brokenLinks(support.baselineKeys()))
         model.addAttribute("functionalWithoutScenario", document.functionalWithoutScenario())
+        val specs = verification.rows(project, document)
+        if (specs.isNotEmpty()) {
+            model.addAttribute("unverified", verification.coverage(specs, document).unverified)
+            model.addAttribute("specsNeedingAttention", specs.filter { it.needsAttention }.map { it.spec.key })
+        }
         return "project/overview"
     }
 

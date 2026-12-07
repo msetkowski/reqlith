@@ -61,6 +61,21 @@
                         </div>
                     </div>
                 </section>
+                <section class="card" th:if="${verifiers != null}" aria-label="Verification">
+                    <div class="card-head"><h2 class="h-sm">Verified by</h2>
+                        <a class="small" th:href="@{/p/{k}/verification/coverage(k=${project.key})}">Coverage →</a></div>
+                    <div class="card-body link-list">
+                        <p class="muted" th:if="${verifiers.isEmpty()}">No verification spec covers this requirement yet.</p>
+                        <div th:each="v : ${verifiers}">
+                            <span class="kind" th:text="${v.column.kind}">example</span>
+                            <a th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${v.column.specKey})}"
+                               th:text="|${v.column.specKey} · ${v.column.section.name}|">VS-01 · name</a>
+                            <span class="xs muted" th:if="${v.reach.name() == 'VIA_RULE'}">via rule</span>
+                        </div>
+                        <div class="banner warn" th:unless="${changedIn.isEmpty()}"
+                             th:text="|Changed since ${#strings.listJoin(changedIn, ', ')} confirmed it|">Changed</div>
+                    </div>
+                </section>
                 <section class="card">
                     <div class="card-head"><h2 class="h-sm">External links</h2></div>
                     <div class="card-body link-list">

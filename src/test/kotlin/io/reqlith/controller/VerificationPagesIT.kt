@@ -1,7 +1,11 @@
 package io.reqlith.controller
 
+import io.reqlith.model.dto.ElementContent
 import io.reqlith.model.dto.ReqlithOidcUser
+import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.MemberRole
+import io.reqlith.service.ElementService
+import io.reqlith.service.ProjectService
 import io.reqlith.service.VerificationService
 import io.reqlith.support.Fixtures
 import io.reqlith.support.IntegrationTest
@@ -25,6 +29,8 @@ class VerificationPagesIT(
     @Autowired private val users: TestUsers,
     @Autowired private val fixtures: Fixtures,
     @Autowired private val verification: VerificationService,
+    @Autowired private val elements: ElementService,
+    @Autowired private val projects: ProjectService,
 ) {
     private fun login(user: ReqlithOidcUser) = oidcLogin().oidcUser(user)
 
@@ -138,5 +144,71 @@ class VerificationPagesIT(
             param("rowVersion", spec.rowVersion.toString())
         }.andExpect { status { isForbidden() } }
         mvc.get("$base/VS-99") { with(login(reviewer)) }.andExpect { status { isNotFound() } }
+    }
+
+    @Test
+    fun `coverage, requirement changes and gaps show across project pages`() {
+        val owner = users.create("Olive Owens")
+        val project = fixtures.project(owner)
+        val refund = elements.create(owner, project, ElementType.FR, ElementContent("Refund", "Pay back the amount", null, emptySet(), emptySet()))
+        val deadline = elements.create(owner, project, ElementType.FR, ElementContent("Deadline", "Within 14 days", null, emptySet(), emptySet()))
+        val spec = verification.create(owner, project, "Refunds")
+        verification.update(
+            owner,
+            project,
+            spec.key,
+            "spec \"Refunds\"\nrule refund covers ${refund.key}:\n  a == 1\nexample \"Full refund\" covers refund:\n  when:\n    go\n  expect:\n    a == 1\n",
+            spec.rowVersion,
+        )
+        val base = "/p/${project.key}/verification"
+
+        mvc.get("$base/coverage") { with(login(owner)) }.andExpect {
+            status { isOk() }
+            content { string(containsString("""class="reach DIRECT" title="covers names it directly"""")) }
+            content { string(containsString("""class="reach VIA_RULE" title="through a rule it covers or checks"""")) }
+            content { string(containsString("Gaps · 1")) }
+            content { string(containsString("New example covering ${deadline.key}")) }
+        }
+        mvc.get("/p/${project.key}/e/${refund.key}") { with(login(owner)) }.andExpect {
+            content { string(containsString("Verified by")) }
+            content { string(containsString("${spec.key} · Full refund")) }
+        }
+        mvc.get("/p/${project.key}/draft") { with(login(owner)) }.andExpect {
+            content { string(containsString("Requirements without verification")) }
+            content { string(containsString(deadline.key)) }
+        }
+
+        elements.update(
+            owner,
+            projects.get(project.key),
+            refund.key,
+            ElementContent("Full refund", "Pay back the full amount", null, emptySet(), emptySet()),
+            refund.rowVersion,
+        )
+        mvc.get(base) { with(login(owner)) }.andExpect { content { string(containsString("1 changed")) } }
+        mvc.get("/p/${project.key}/e/${refund.key}") { with(login(owner)) }.andExpect {
+            content { string(containsString("Changed since ${spec.key} confirmed it")) }
+        }
+        mvc.get("$base/${spec.key}") { with(login(owner)) }.andExpect {
+            content { string(containsString("1 covered requirement changed")) }
+            content { string(containsString("Title: <del>Refund</del> <ins>Full refund</ins>")) }
+            content { string(containsString("""name="requirement" value="${refund.key}">Dismiss</button>""")) }
+        }
+        mvc.post("$base/${spec.key}/dismiss") {
+            with(login(owner))
+            with(csrf())
+            param("requirement", refund.key)
+        }.andExpect { redirectedUrl("$base/${spec.key}") }
+        mvc.get("$base/${spec.key}") { with(login(owner)) }.andExpect {
+            content { string(not(containsString("covered requirement changed"))) }
+        }
+
+        mvc.post(base) {
+            with(login(owner))
+            with(csrf())
+            param("title", "${deadline.key} · Deadline")
+            param("covers", deadline.key)
+        }.andExpect { redirectedUrl("$base/VS-02") }
+        mvc.get("$base/coverage") { with(login(owner)) }.andExpect { content { string(not(containsString("Gaps ·"))) } }
     }
 }

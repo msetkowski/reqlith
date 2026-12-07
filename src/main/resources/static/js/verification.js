@@ -78,6 +78,12 @@
     });
   }
 
+  // Dismissing a requirement change leaves the page: ask before unsaved text is lost.
+  document.addEventListener("submit", function (event) {
+    if (event.target.id !== "spec-dismiss" || !area || area.value === area.defaultValue) return;
+    if (!confirm("Leave without saving your changes to the text?")) event.preventDefault();
+  }, true);
+
   // Problems and outline entries jump to their line (and column, in the editor).
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-goto-line]");
