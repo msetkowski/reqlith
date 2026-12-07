@@ -16,8 +16,10 @@ import io.reqlith.repository.McpAccessLog
 import io.reqlith.service.AccessTokenService
 import io.reqlith.service.BaselineService
 import io.reqlith.service.ElementService
+import io.reqlith.service.PathService
 import io.reqlith.service.ProjectService
 import io.reqlith.service.ReviewService
+import io.reqlith.service.StepValues
 import io.reqlith.service.VerificationService
 import io.reqlith.support.Fixtures
 import io.reqlith.support.MsSqlContainerConfig
@@ -31,6 +33,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.ActiveProfiles
+import java.math.BigDecimal
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -56,6 +59,7 @@ class McpServerIT(
     @Autowired private val reviews: ReviewService,
     @Autowired private val tokens: AccessTokenService,
     @Autowired private val accessLog: McpAccessLog,
+    @Autowired private val paths: PathService,
     @Autowired private val readOnly: McpReadOnlyDatabase,
     @Autowired private val jdbc: JdbcClient,
     @Autowired private val baseline: BaselineService,
@@ -152,6 +156,37 @@ class McpServerIT(
     }
 
     @Test
+    fun `agents read the path to production with current and target lead time`() {
+        val owner = users.create("Olive Owens")
+        val reviewer = users.create("Rita Reyes")
+        val project = fixtures.project(owner)
+        fixtures.addMember(project, reviewer, MemberRole.REVIEWER)
+        elements.create(owner, project, ElementType.BR, ElementContent("Fewer contacts", "Goal", null, emptySet(), emptySet()))
+        reviews.submit(owner, project, listOf(reviewer.userId))
+        reviews.decide(reviewer, projects.get(project.key), Decision.ACCEPT, null)
+        val mcp = client(tokens.create(owner, "Planning agent").value)
+        assertTrue(mcp.call("get_path_to_production", "project" to project.key).isError)
+
+        paths.create(owner, projects.get(project.key))
+        val plan = paths.plan(projects.get(project.key))!!
+        fun values(lane: String, title: String, work: Int, wait: Int, parallelWith: UUID? = null) = StepValues(
+            plan.columns.first { it.name == "Develop" }.id, plan.lanes.first { it.name == lane }.id, title, false, BigDecimal(work), BigDecimal(wait),
+            parallelWith = parallelWith, targetWorkDays = if (title == "Build") BigDecimal(4) else null,
+            targetChange = if (title == "Build") "Smaller increments" else null,
+        )
+        val build = paths.addStep(owner, projects.get(project.key), values("Development", "Build", 20, 0))
+        paths.addStep(owner, projects.get(project.key), values("QA", "Test automation", 6, 1, parallelWith = build.id))
+
+        val path = mcp.call("get_path_to_production", "project" to project.key).text()
+        assertContains(path, "\"basedOnVersion\":1,\"newerApprovedVersion\":null")
+        assertContains(path, "\"current\":{\"leadTimeDays\":20.0,\"workDays\":20.0,\"waitDays\":0.0,\"flowEfficiencyPercent\":100")
+        assertContains(path, "\"target\":{\"leadTimeDays\":7.0,\"workDays\":6.0,\"waitDays\":1.0")
+        assertContains(path, "\"number\":\"1B\",\"title\":\"Test automation\",\"phase\":\"Develop\",\"team\":\"QA\"")
+        assertContains(path, "\"parallelWith\":\"1A\"")
+        assertContains(path, "\"targetDeltaDays\":-16.0,\"whatChanges\":\"Smaller increments\"")
+    }
+
+    @Test
     fun `agents read approved content by default and the draft only on request`() {
         val (key, token) = approvedProject()
         val mcp = client(token)
@@ -160,7 +195,7 @@ class McpServerIT(
             setOf(
                 "list_projects", "get_prd", "search_requirements", "get_requirement", "get_traceability", "list_versions",
                 "diff_versions", "get_review_status", "get_external_links", "list_roles", "list_baseline_requirements",
-                "list_verification_specs", "get_verification_spec",
+                "list_verification_specs", "get_verification_spec", "get_path_to_production",
             ),
             mcp.listTools().tools().map { it.name() }.toSet(),
         )

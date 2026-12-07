@@ -27,7 +27,9 @@ class PathMap(
     var updatedAt: Instant,
     @Column(name = "updated_by", nullable = false)
     var updatedBy: UUID,
-) : AbstractEntity() {
+    /** Given only when an existing row is rebuilt outside JPA (the MCP read model). */
+    id: UUID = SequentialUuid.next(),
+) : AbstractEntity(id) {
     @Version
     @Column(name = "row_version", nullable = false)
     var rowVersion: Int = 0

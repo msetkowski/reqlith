@@ -30,7 +30,9 @@ class PathStep(
     var workDays: BigDecimal,
     @Column(name = "wait_days", nullable = false)
     var waitDays: BigDecimal,
-) : AbstractEntity() {
+    /** Given only when an existing row is rebuilt outside JPA (the MCP read model). */
+    id: UUID = SequentialUuid.next(),
+) : AbstractEntity(id) {
     @Column(name = "wait_reason")
     var waitReason: String? = null
 

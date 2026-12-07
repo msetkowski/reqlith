@@ -21,7 +21,12 @@ import io.reqlith.model.dto.VersionRow
 import io.reqlith.model.entity.BaselineCategory
 import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.LinkKind
+import io.reqlith.model.entity.PathColumn
+import io.reqlith.model.entity.PathLane
+import io.reqlith.model.entity.PathMap
+import io.reqlith.model.entity.PathStep
 import io.reqlith.model.entity.Priority
+import io.reqlith.service.PathPlan
 import io.reqlith.service.ProjectDocumentService
 import io.reqlith.service.SnapshotCodec
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -175,6 +180,47 @@ class McpReadModel(database: McpReadOnlyDatabase, private val codec: SnapshotCod
             )
         }
         .list()
+
+    /** The project's path to production map, laid out like on the pages; null without one. */
+    fun pathPlan(project: ProjectRow): PathPlan? {
+        val map = jdbc.sql("select id, version_no, created_at, created_by, updated_at, updated_by from path_map where project_id = ?")
+            .param(project.id)
+            .query { rs, _ ->
+                PathMap(
+                    project.id,
+                    rs.intOrNull("version_no"),
+                    rs.instant("created_at")!!,
+                    rs.uuid("created_by"),
+                    rs.instant("updated_at")!!,
+                    rs.uuid("updated_by"),
+                    id = rs.uuid("id"),
+                )
+            }
+            .optional().orElse(null) ?: return null
+        val columns = jdbc.sql("select id, name, note, position from path_column where map_id = ? order by position").param(map.id)
+            .query { rs, _ -> PathColumn(map.id, rs.getString("name"), rs.getString("note"), rs.getInt("position"), id = rs.uuid("id")) }.list()
+        val lanes = jdbc.sql("select id, name, description, position from path_lane where map_id = ? order by position").param(map.id)
+            .query { rs, _ -> PathLane(map.id, rs.getString("name"), rs.getString("description"), rs.getInt("position"), id = rs.uuid("id")) }.list()
+        val steps = jdbc.sql(
+            """select id, column_id, lane_id, position, title, automated, work_days, wait_days, wait_reason, environment, bottleneck,
+                      parallel_with, target_work_days, target_wait_days, target_change
+               from path_step where map_id = ?""",
+        ).param(map.id).query { rs, _ ->
+            PathStep(
+                map.id, rs.uuid("column_id"), rs.uuid("lane_id"), rs.getInt("position"), rs.getString("title"), rs.getBoolean("automated"),
+                rs.getBigDecimal("work_days"), rs.getBigDecimal("wait_days"), id = rs.uuid("id"),
+            ).apply {
+                waitReason = rs.getString("wait_reason")
+                environment = rs.getString("environment")
+                bottleneck = rs.getBoolean("bottleneck")
+                parallelWith = rs.getString("parallel_with")?.let(UUID::fromString)
+                targetWorkDays = rs.getBigDecimal("target_work_days")
+                targetWaitDays = rs.getBigDecimal("target_wait_days")
+                targetChange = rs.getString("target_change")
+            }
+        }.list()
+        return PathPlan(map, columns, lanes, steps)
+    }
 
     /** The working copy, assembled the same way as ProjectDocumentService (sorted, normalized). */
     private fun workingCopy(project: ProjectRow): ProjectDocument {

@@ -76,6 +76,13 @@ specification; development agents read exactly the version that was approved, th
   once, on its spec line (`covers FR-01, FR-02`). Specs always refer to the latest working copy: when a covered
   requirement changes, the spec shows the change until someone dismisses it. A coverage matrix shows which specs
   cover which requirements.
+- **Path to production:** a planning map per project of how work gets from requirements to production. Phases
+  are columns and teams are lanes, and you can add, rename, reorder or remove both. Each step has work and wait
+  days, a manual or automated trigger, a bottleneck flag, and optionally runs parallel to another step. The map shows
+  lead time, flow efficiency and where the waiting happens. On the target state you estimate each step after the
+  planned changes and see the delta in lead time as you type. A parallel group counts once, with its longest step.
+  The map refers to an approved version of the requirements, with a notice when a newer one is approved. It is for
+  estimation only and not part of the PRD.
 - **Whole-project review:** reviewers accept, request changes or reject a frozen candidate, and can suggest
   wording on any element. Authors apply or dismiss suggestions afterwards.
 - **Immutable versions:** approval turns the candidate into `v1`, `v2`, … A database trigger keeps approved
@@ -85,7 +92,7 @@ specification; development agents read exactly the version that was approved, th
   rendering service.
 - **Links both ways:** paste `/p/{key}/v/{n}` into JIRA or ADO (it never changes), and attach JIRA, ADO or
   other links to the project, a version or a single element.
-- **Read-only MCP server:** thirteen tools for agents, approved content by default, personal access tokens or
+- **Read-only MCP server:** fourteen tools for agents, approved content by default, personal access tokens or
   OAuth, and an access log of every call.
 - **Enterprise basics:** OAuth 2 / OIDC sign-in, MS SQL Server with Flyway, Kubernetes probes, Prometheus
   metrics and correlated logs. All JavaScript and fonts are bundled, with no CDN.
@@ -103,6 +110,10 @@ specification; development agents read exactly the version that was approved, th
 | Reading a long document: header and navigation stay in place | Non-functional requirements baseline, inherited by every project |
 |---|---|
 | ![Document](docs/images/document.png) | ![Baseline](docs/images/baseline.png) |
+
+| Path to production: phases, teams and steps with work and wait | Target state: estimated lead time after the planned changes |
+|---|---|
+| ![Path map](docs/images/path-map.png) | ![Target state](docs/images/path-target.png) |
 
 ## Architecture
 
@@ -259,6 +270,7 @@ agents that assess requirements, suggest improvements or build a backlog with th
 | `get_external_links`, `list_roles` | JIRA / ADO references, shared roles |
 | `list_baseline_requirements` | the NFR baseline, optionally by category or text |
 | `list_verification_specs`, `get_verification_spec` | verification specs (SpecTest text, problems, covered and changed requirements) |
+| `get_path_to_production` | the path map: phases, teams, steps with work and wait days, current and target lead time |
 
 - **Approved by default:** tools return the latest approved version unless `version` is `"2"`, `"3-rc1"` or
   `"draft"`, so agents never build on unreviewed work by accident.
@@ -320,7 +332,8 @@ Running `mvnd verify` directly also works when Docker is available, or when thos
 src/main/kotlin/io/reqlith
 ├── config        Spring configuration: security (web UI and /mcp), properties, MCP read-only database, logging
 ├── controller    MVC controllers, MCP tools, view helpers
-├── service       business logic: projects, elements, roles, reviews, versions, snapshots, diff, export, markdown
+├── service       business logic: projects, elements, roles, reviews, versions, snapshots, diff, export, markdown,
+│                 verification, path to production
 ├── spectest      SpecTest 0.5 language: parser (ANTLR grammars in src/main/antlr4), static rules, formatter, highlighter
 ├── repository    Spring Data repositories and JDBC access (key counter, export cache, MCP read model, access log)
 ├── model

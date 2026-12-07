@@ -171,19 +171,15 @@
                                       placeholder="e.g. queued for the shared test environment"></textarea>
                         </div>
                         <label class="row small wide"><input type="checkbox" name="bottleneck" value="true" th:checked="${stepForm.bottleneck}"> Flag as bottleneck</label>
-                        <div class="row wide" th:if="${canEditPath}">
-                            <button class="btn primary" type="submit" th:text="${stepForm.id == null} ? 'Add step' : 'Save step'">Save step</button>
-                            <th:block th:if="${stepForm.id != null}">
-                                <button class="btn sm" type="submit" form="step-up" title="Earlier in its phase">↑ Earlier</button>
-                                <button class="btn sm" type="submit" form="step-down" title="Later in its phase">↓ Later</button>
-                                <button class="btn sm danger" type="submit" form="step-delete" style="margin-left: auto">Delete step</button>
-                            </th:block>
+                        <div class="row wide">
+                            <button class="btn primary" type="submit" th:if="${canEditPath}" th:text="${stepForm.id == null} ? 'Add step' : 'Save step'">Save step</button>
+                            <a class="btn" th:href="@{/p/{k}/path(k=${project.key})}">Close</a>
+                            <button class="btn sm danger" type="submit" form="step-delete" style="margin-left: auto"
+                                    th:if="${canEditPath and stepForm.id != null}">Delete step</button>
                         </div>
                     </fieldset>
                 </form>
                 <th:block th:if="${canEditPath and stepForm.id != null}">
-                    <form id="step-up" method="post" th:action="@{/p/{k}/path/steps/{id}/move(k=${project.key},id=${stepForm.id},up=true)}"></form>
-                    <form id="step-down" method="post" th:action="@{/p/{k}/path/steps/{id}/move(k=${project.key},id=${stepForm.id},up=false)}"></form>
                     <form id="step-delete" method="post" th:action="@{/p/{k}/path/steps/{id}/delete(k=${project.key},id=${stepForm.id})}"
                           onsubmit="return confirm('Delete this step? Steps running parallel to it then run on their own.')"></form>
                 </th:block>

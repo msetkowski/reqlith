@@ -143,6 +143,7 @@ class PathPagesIT(
 
         mvc.get("$base?add=${qa.id}:${review.id}") { with(login(owner)) }.andExpect {
             content { string(containsString("New step")) }
+            content { string(containsString("""<a class="btn" href="/p/${project.key}/path">Close</a>""")) }
             content { string(containsString("""<option value="${qa.id}" selected="selected">QA</option>""")) }
         }
         val created = mvc.post("$base/steps") {

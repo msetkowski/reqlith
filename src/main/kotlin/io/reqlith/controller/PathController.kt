@@ -99,12 +99,6 @@ class PathController(
         }
     }
 
-    @PostMapping("/p/{key}/path/steps/{id}/move")
-    fun moveStep(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @PathVariable id: UUID, @RequestParam up: Boolean): String {
-        paths.moveStep(user, projects.get(key), id, up)
-        return "redirect:/p/$key/path?step=$id#step-editor"
-    }
-
     @PostMapping("/p/{key}/path/steps/{id}/delete")
     fun deleteStep(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, @PathVariable id: UUID, redirect: RedirectAttributes): String {
         paths.deleteStep(user, projects.get(key), id)

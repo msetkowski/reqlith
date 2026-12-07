@@ -17,4 +17,6 @@ class PathColumn(
     var note: String?,
     @Column(nullable = false)
     var position: Int,
-) : AbstractEntity()
+    /** Given only when an existing row is rebuilt outside JPA (the MCP read model). */
+    id: UUID = SequentialUuid.next(),
+) : AbstractEntity(id)

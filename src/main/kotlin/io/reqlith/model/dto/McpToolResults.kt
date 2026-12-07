@@ -1,5 +1,6 @@
 package io.reqlith.model.dto
 
+import java.math.BigDecimal
 import java.time.Instant
 
 // ------------------------------------------------------------------ tool results
@@ -135,4 +136,50 @@ data class ReviewStatus(
     val reviewers: List<ReviewerDecision>,
     val openSuggestions: List<SuggestionOut>,
     val lastRounds: List<VersionSummary>,
+)
+
+/** Lead time and its parts in days for one estimate; efficiency is work ÷ lead time in percent. */
+data class PathTotalsOut(
+    val leadTimeDays: BigDecimal,
+    val workDays: BigDecimal,
+    val waitDays: BigDecimal,
+    val flowEfficiencyPercent: Int?,
+    val automatedMainSteps: Int,
+    val mainSteps: Int,
+)
+
+data class PathStepOut(
+    val number: String,
+    val title: String,
+    val phase: String?,
+    val team: String?,
+    val automated: Boolean,
+    val workDays: BigDecimal,
+    val waitDays: BigDecimal,
+    val waitReason: String?,
+    val environment: String?,
+    val bottleneck: Boolean,
+    /** Number of the main step this one runs parallel to. */
+    val parallelWith: String?,
+    /** Null: stays as today. */
+    val targetWorkDays: BigDecimal?,
+    val targetWaitDays: BigDecimal?,
+    val targetDeltaDays: BigDecimal,
+    val whatChanges: String?,
+)
+
+data class PathPhaseOut(val name: String, val note: String?)
+
+data class PathToProduction(
+    val project: String,
+    /** Approved version of the requirements the path is based on; null when none is linked yet. */
+    val basedOnVersion: Int?,
+    val newerApprovedVersion: Int?,
+    val phases: List<PathPhaseOut>,
+    val teams: List<PathPhaseOut>,
+    val current: PathTotalsOut,
+    val target: PathTotalsOut,
+    val steps: List<PathStepOut>,
+    val note: String,
+    val url: String,
 )

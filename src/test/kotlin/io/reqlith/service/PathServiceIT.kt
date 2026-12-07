@@ -38,14 +38,11 @@ class PathServiceIT(@Autowired private val paths: PathService, @Autowired privat
         )
 
     @Test
-    fun `steps are added, changed, moved and removed, targets stay`() {
+    fun `steps are added, changed and removed, targets stay`() {
         val (owner, project, plan) = setup()
         val a = paths.addStep(owner, project, values(plan, "Review", "Product", " Review "))
         val b = paths.addStep(owner, project, values(plan, "Review", "QA", "Test design"))
         assertEquals(listOf("Review", "Test design"), paths.plan(project)!!.steps.map { it.step.title })
-
-        paths.moveStep(owner, project, b.id, up = true)
-        assertEquals(listOf("2", "1"), paths.plan(project)!!.let { p -> listOf(p.step(a.id)!!.number, p.step(b.id)!!.number) })
 
         paths.addStep(owner, project, values(plan, "Release", "Operations", "Deploy"))
         val targeted = paths.addStep(

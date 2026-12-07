@@ -139,18 +139,6 @@ class PathService(
         return steps.save(step).also { logger.info { "Path step changed project=${project.key} step=$stepId" } }
     }
 
-    /** Moves a step one place earlier ([up]) or later in its phase. */
-    @Transactional
-    fun moveStep(user: CurrentUser, project: Project, stepId: UUID, up: Boolean) {
-        val (map, plan) = editable(user, project)
-        val step = plan.step(stepId)?.step ?: throw NotFoundException("Step not found in ${project.key}")
-        val column = plan.steps.map { it.step }.filter { it.columnId == step.columnId }.sortedBy { it.position }.toMutableList()
-        swap(column, column.indexOf(step), up)
-        column.forEachIndexed { i, s -> s.position = i }
-        steps.saveAll(column)
-        touch(map, user)
-    }
-
     /** Removes a step; steps that ran parallel to it become main steps. */
     @Transactional
     fun deleteStep(user: CurrentUser, project: Project, stepId: UUID) {
