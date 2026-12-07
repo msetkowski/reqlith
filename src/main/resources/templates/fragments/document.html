@@ -8,7 +8,8 @@
   optional `visibleKeys` (only these elements and roles are shown; sections without any are hidden),
   optional `reviewBlock` (template with an `element-review(key)` fragment appended to each element),
   optional `itemDiff` (ProjectDiff) to show what changed in changed elements,
-  optional `baseline` with `baselineHtml` (key to HTML) to show the inherited NFR baseline after the non-functional section.
+  optional `baseline` with `baselineHtml` (key to HTML) and `notRelevant` (key to BaselineExclusion) to show the inherited
+  NFR baseline after the non-functional section; requirements the project marked as not relevant are listed without descriptions.
 */-->
 <th:block th:fragment="body">
     <section class="doc-section" id="basic-information" th:if="${visibleKeys == null or changes.basicInfoChanged}">
@@ -94,8 +95,8 @@
             <h2>Baseline non-functional requirements</h2>
             <p class="muted small" th:text="${version == null} ? 'Inherited from the global baseline. They apply to every project and are maintained by architects.'
                     : 'The current global baseline. It applies to every project and is not part of this version.'">Inherited</p>
-            <p class="muted small" th:if="${baseline.isEmpty()}">None.</p>
-            <article class="card doc-element" th:each="b : ${baseline}" th:id="${b.key}">
+            <p class="muted small" th:if="${baseline.size() == notRelevant.size()}">None.</p>
+            <article class="card doc-element" th:each="b : ${baseline}" th:id="${b.key}" th:unless="${notRelevant.containsKey(b.key)}">
                 <header>
                     <span class="key" th:text="${b.key}">BL-01</span>
                     <h3><a th:href="@{/baseline/{bk}(bk=${b.key})}" style="color: inherit; text-decoration: none" th:text="${b.title}">Title</a></h3>
@@ -104,6 +105,14 @@
                 </header>
                 <div class="md" th:utext="${baselineHtml[b.key]}">body</div>
             </article>
+            <div class="card card-pad" th:unless="${notRelevant.isEmpty()}">
+                <span class="label">Not relevant for this project</span>
+                <div class="small" th:each="b : ${baseline}" th:if="${notRelevant.containsKey(b.key)}" th:id="${b.key}">
+                    <span class="mono muted" th:text="${b.key}">BL-01</span>
+                    <a th:href="@{/baseline/{bk}(bk=${b.key})}" th:text="${b.title}">Title</a>
+                    <span class="muted" th:if="${notRelevant[b.key].reason != null}" th:text="|— ${notRelevant[b.key].reason}|">— reason</span>
+                </div>
+            </div>
         </section>
     </th:block>
 

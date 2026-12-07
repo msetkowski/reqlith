@@ -79,7 +79,7 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         name = "get_prd",
         description = "The whole specification of a project as one PRD in Markdown " +
             "(basic information, business, stakeholder and solution requirements including the NFR baseline, roles, scenarios, " +
-            "solution design, traceability).",
+            "solution design, traceability). Baseline requirements the project marked as not relevant are listed separately.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
     fun getPrd(
@@ -118,7 +118,9 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
                 )
             },
             notes = notes,
-            baseline = read.baseline().map { BaselineItem(it.key, it.category, it.title, it.bodyMarkdown) },
+            baseline = read.notRelevantBaseline(p).let { excluded ->
+                read.baseline().map { BaselineItem(it.key, it.category, it.title, it.bodyMarkdown, it.key in excluded, excluded[it.key]) }
+            },
         )
         PrdMarkdownWriter.write(input, ExportOptions(traceabilityMatrix = true, approvalRecord = true, reviewComments = includeReviewComments == true))
     }
@@ -127,7 +129,8 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         name = "search_requirements",
         description = "Find requirements, scenarios, assumptions, risks and dependencies by type, tag or text. " +
             "Searches the latest approved version of each project unless a version is given. Without a type or with type NFR, " +
-            "matching baseline non-functional requirements (keys BL-…, project \"baseline\") are included: they apply to every project.",
+            "matching baseline non-functional requirements (keys BL-…, project \"baseline\") are included: they apply to every project, " +
+            "except those the given project marked as not relevant.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
     fun searchRequirements(
@@ -151,8 +154,9 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         }
         val needle = text?.trim()?.lowercase().orEmpty()
         val wantedTag = tag?.trim()?.removePrefix("#")?.lowercase()
-        val sources = if (project != null) {
-            listOf(read.document(read.project(project), version))
+        val scoped = project?.let { read.project(it) }
+        val sources = if (scoped != null) {
+            listOf(read.document(scoped, version))
         } else {
             read.projects().filter { it.latestApprovedVersion != null }.map { read.document(it, null) }
         }
@@ -165,9 +169,10 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         }
         // Baseline requirements have no tags, so a tag search never matches them.
         val baselineHits = if ((wantedType == null || wantedType == ElementType.NFR) && wantedTag.isNullOrEmpty()) {
+            val excluded = scoped?.let { read.notRelevantBaseline(it) }.orEmpty()
             read.baseline().filter { b ->
-                needle.isEmpty() ||
-                    listOf(b.key, b.title, b.category, b.bodyMarkdown.orEmpty()).any { it.lowercase().contains(needle) }
+                b.key !in excluded &&
+                    (needle.isEmpty() || listOf(b.key, b.title, b.category, b.bodyMarkdown.orEmpty()).any { it.lowercase().contains(needle) })
             }
                 .map { b -> RequirementHit(BASELINE, CURRENT_BASELINE, b.key, baselineType(b), b.title, null, emptyList(), excerpt(b.bodyMarkdown, needle)) }
         } else {
@@ -179,7 +184,7 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
     @McpTool(
         name = "get_requirement",
         description = "One element with its Markdown body, priority, tags, traceability in both directions and external links (JIRA, ADO). " +
-            "Baseline keys (BL-…) work with any project key: the baseline applies to every project.",
+            "Baseline keys (BL-…) work with any project key: the baseline applies to every project unless it marked the requirement as not relevant.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
     fun getRequirement(
@@ -193,10 +198,12 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
         val wanted = key.trim().uppercase()
         if (wanted.startsWith("BL-")) {
             val b = read.baseline().firstOrNull { it.key == wanted } ?: throw ValidationException("key", "$key is not in the baseline")
+            val excluded = read.notRelevantBaseline(p)
             return@tool RequirementDetail(
                 project = p.key, version = CURRENT_BASELINE, key = b.key, type = baselineType(b), title = b.title,
                 priority = null, tags = emptyList(), bodyMarkdown = b.bodyMarkdown, linksTo = emptyList(), linkedFrom = emptyList(),
                 externalLinks = emptyList(), url = url("/baseline/${b.key}"),
+                relevance = if (b.key in excluded) "Not relevant for ${p.key}" + (excluded[b.key]?.let { ": $it" } ?: "") else null,
             )
         }
         val resolved = read.document(p, version)

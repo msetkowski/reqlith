@@ -44,6 +44,8 @@ data class RequirementDetail(
     val linkedFrom: List<TraceLinkOut>,
     val externalLinks: List<LinkRow>,
     val url: String,
+    /** Only for baseline requirements the project marked as not relevant: "Not relevant for PRJ-…", with the reason if given. */
+    val relevance: String? = null,
 )
 
 data class TraceNode(val key: String, val type: String, val title: String)

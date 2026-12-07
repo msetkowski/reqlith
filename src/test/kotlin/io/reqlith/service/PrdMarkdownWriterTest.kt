@@ -88,6 +88,26 @@ class PrdMarkdownWriterTest {
     }
 
     @Test
+    fun `baseline requirements the project marked as not relevant are only listed, with their reason`() {
+        val md = PrdMarkdownWriter.write(
+            input().copy(
+                baseline = listOf(
+                    BaselineItem("BL-01", "Performance", "Fast pages", "Under 2 s"),
+                    BaselineItem("BL-02", "Usability", "Works on mobile", "Down to 360 px", notRelevant = true, reason = "API only"),
+                    BaselineItem("BL-03", "Accessibility", "WCAG 2.1 AA", null, notRelevant = true),
+                ),
+            ),
+            ExportOptions(),
+        )
+        val order = listOf("#### BL-01 · Fast pages", "#### Not relevant for this project", "- BL-02 · Works on mobile (Usability) — API only")
+        val positions = order.map { md.indexOf(it).also { pos -> assertTrue(pos >= 0, "missing '$it' in\n$md") } }
+        assertEquals(positions.sorted(), positions)
+        assertContains(md, "- BL-03 · WCAG 2.1 AA (Accessibility)\n")
+        assertFalse(md.contains("Down to 360 px"), "no description for requirements that do not apply")
+        assertFalse(md.contains("#### BL-02"))
+    }
+
+    @Test
     fun `headings inside bodies are shifted below the element heading, code fences untouched`() {
         val md = PrdMarkdownWriter.write(input(), ExportOptions())
         assertContains(md, "#### Goal")

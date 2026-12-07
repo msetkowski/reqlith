@@ -153,6 +153,13 @@ class McpReadModel(database: McpReadOnlyDatabase, private val codec: SnapshotCod
         .sortedBy { it.first.ordinal } // stable: keeps the creation order within a category
         .map { it.second }
 
+    /** Baseline requirements the project marked as not relevant: key to the optional reason. */
+    fun notRelevantBaseline(project: ProjectRow): Map<String, String?> =
+        jdbc.sql("select baseline_key, reason from project_baseline_exclusion where project_id = ?").param(project.id)
+            .query { rs, _ -> rs.getString("baseline_key") to rs.getString("reason") }
+            .list()
+            .toMap()
+
     /** The working copy, assembled the same way as ProjectDocumentService (sorted, normalized). */
     private fun workingCopy(project: ProjectRow): ProjectDocument {
         val (basicInfo, solutionDesign) = jdbc.sql("select basic_info_md, solution_design_md from project where id = ?").param(project.id)

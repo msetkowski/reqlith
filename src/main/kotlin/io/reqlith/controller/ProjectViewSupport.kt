@@ -47,10 +47,14 @@ class ProjectViewSupport(
         model.addAttribute("owners", owners)
         model.addAttribute("active", active)
         val baselineItems = baseline.all()
+        val notRelevant = baseline.notRelevant(project)
         model.addAttribute("baseline", baselineItems)
         // A HashSet: SpEL cannot call methods on Kotlin's internal EmptySet, which toSet() returns for no items.
         model.addAttribute("baselineKeys", baselineItems.map { it.key }.toHashSet())
-        model.addAttribute("sections", sections(project, document, baselineItems.size))
+        // Not versioned, so editors may change it in any state, also during review.
+        model.addAttribute("notRelevant", HashMap(notRelevant))
+        model.addAttribute("canScopeBaseline", access.canEdit(project, user))
+        model.addAttribute("sections", sections(project, document, baselineItems.count { it.key !in notRelevant }))
         val state = state(project, document)
         model.addAttribute("stateLabel", state.first)
         model.addAttribute("stateClass", state.second)

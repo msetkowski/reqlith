@@ -22,6 +22,16 @@
     </section>
     <div class="banner danger" th:if="${error}" th:text="${error.message}" role="alert">Error</div>
     <section class="card card-pad md" th:utext="${bodyHtml}">description</section>
+    <section class="card" th:unless="${notRelevantIn.isEmpty()}">
+        <div class="card-head"><h2 class="h-sm">Not relevant in</h2></div>
+        <div class="card-body small">
+            <div th:each="p : ${notRelevantIn}">
+                <a class="mono" th:href="@{/p/{k}/draft(k=${p.first.key})}" th:text="${p.first.key}">PRJ-001</a>
+                <span th:text="${p.first.title}">Project</span>
+                <span class="muted" th:if="${p.second != null}" th:text="|— ${p.second}|">— reason</span>
+            </div>
+        </div>
+    </section>
     <details class="card" th:if="${canEdit}" th:attr="open=${error != null} ? 'open' : null">
         <summary class="card-head" style="cursor: pointer"><h2 class="h-sm">Edit</h2></summary>
         <form class="card-body" method="post" th:action="@{/baseline/{bk}(bk=${requirement.key})}">
