@@ -1,4 +1,5 @@
-// Global behaviour shared by every page: CSRF for HTMX requests, Mermaid rendering and the sticky project header.
+// Global behaviour shared by every page: CSRF for HTMX requests, Mermaid rendering, the sticky project header and the
+// collapsible side navigation groups.
 (function () {
   "use strict";
 
@@ -64,7 +65,26 @@
     if (window.ResizeObserver) new ResizeObserver(update).observe(header);
   }
 
+  // Side navigation groups: the group of the current page stays open; the others keep the state the person chose
+  // (stored per browser; storage may be unavailable, then they simply start as rendered).
+  function navGroups() {
+    document.querySelectorAll("details[data-nav-group]").forEach(function (group) {
+      var key = "reqlith.nav." + group.getAttribute("data-nav-group");
+      if (group.getAttribute("data-active") !== "true") {
+        try {
+          var stored = localStorage.getItem(key);
+          if (stored === "open") group.open = true;
+          if (stored === "closed") group.open = false;
+        } catch (e) { /* no storage */ }
+      }
+      group.addEventListener("toggle", function () {
+        try { localStorage.setItem(key, group.open ? "open" : "closed"); } catch (e) { /* no storage */ }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    navGroups();
     trackHeaderHeight();
     renderMermaid(document).finally(function () { window.mermaidDone = true; });
   });

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Target state · ${project.title}|">Target state</title>
+</head>
+<body>
+<!--/* Path to production, target against current state. Model: canEditPath; with a map also plan (PathPlan). */-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <th:block th:replace="~{fragments/project :: crumbs('Target state')}"></th:block>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <span class="key" th:text="|${project.key} · Path to production|">KEY</span>
+                <h1 class="h-sm">Target state · current vs target</h1>
+                <p class="summary">Estimated work and wait per step after the planned changes, and what that does to the lead time.</p>
+            </div>
+            <div class="row"><a class="btn sm" th:href="@{/p/{k}/path(k=${project.key})}">Open path map</a></div>
+        </section>
+
+        <section class="card" th:if="${plan == null}">
+            <div class="empty"><p>No path map yet. <a th:href="@{/p/{k}/path(k=${project.key})}">Start with the path map →</a></p></div>
+        </section>
+
+        <th:block th:if="${plan != null}" th:with="current=${plan.current},target=${plan.target}">
+            <section class="kpis" aria-label="Key figures">
+                <div class="card kpi">
+                    <span class="label">Release lead time</span>
+                    <span class="kpi-value"><th:block th:text="|${@pathFormat.days(current.lead)} → ${@pathFormat.days(target.lead)}|">139 → 83</th:block> <small>days</small></span>
+                    <span class="xs" th:classappend="${target.lead.compareTo(current.lead) < 0} ? 'ok-text' : 'muted'"
+                          th:text="|${@pathFormat.delta(target.lead.subtract(current.lead))} days|">−56 days</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Work time</span>
+                    <span class="kpi-value"><th:block th:text="|${@pathFormat.days(current.work)} → ${@pathFormat.days(target.work)}|">63 → 50</th:block> <small>days</small></span>
+                    <span class="xs muted" th:text="|${@pathFormat.delta(target.work.subtract(current.work))} days|">−13 days</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Wait time</span>
+                    <span class="kpi-value"><th:block th:text="|${@pathFormat.days(current.wait)} → ${@pathFormat.days(target.wait)}|">76 → 33</th:block> <small>days</small></span>
+                    <span class="xs" th:classappend="${target.wait.compareTo(current.wait) < 0} ? 'ok-text' : 'muted'"
+                          th:text="|${@pathFormat.delta(target.wait.subtract(current.wait))} days of queueing|">−43 days</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Flow efficiency</span>
+                    <span class="kpi-value" th:text="|${current.efficiency ?: '—'}% → ${target.efficiency ?: '—'}%|">45% → 60%</span>
+                    <span class="xs muted">Work ÷ lead time</span>
+                </div>
+            </section>
+
+            <section class="card" aria-label="Lead time">
+                <div class="card-head"><h2 class="h-sm">Lead time · current vs target</h2>
+                    <div class="row xs muted" style="gap: 14px"><span><span class="swatch work"></span> Work</span><span><span class="swatch wait"></span> Wait</span></div>
+                </div>
+                <div class="card-body stack">
+                    <div th:replace="~{:: compare('Current state', ${current}, ${current.lead.max(target.lead)})}"></div>
+                    <div th:replace="~{:: compare('Target state', ${target}, ${current.lead.max(target.lead)})}"></div>
+                </div>
+            </section>
+
+            <section class="card" aria-label="Steps">
+                <div class="card-head"><h2 class="h-sm">Step by step · current vs target</h2></div>
+                <div class="empty small" th:if="${plan.steps.isEmpty()}">No steps yet.</div>
+                <div class="table-wrap" th:unless="${plan.steps.isEmpty()}">
+                    <table class="data">
+                        <thead>
+                        <tr><th>Step</th><th>Team</th><th>Current work / wait</th><th>Target work / wait</th><th style="text-align: right">Δ days</th><th>What changes</th></tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="p : ${plan.steps}" th:classappend="${p.step.bottleneck} ? 'highlight'">
+                            <td><span class="mono xs muted" th:text="${p.number}">1A</span> <span th:text="${p.step.title}">Requirements analysis</span>
+                                <span class="xs muted" th:if="${p.isParallel}" th:text="|· parallel with ${p.partOf}|">· parallel</span></td>
+                            <td class="muted" th:text="${plan.lane(p.step.laneId)?.name}">Product</td>
+                            <td class="mono" th:text="|${@pathFormat.days(p.step.workDays)} / ${@pathFormat.days(p.step.waitDays)}|">5 / 7</td>
+                            <td class="mono" th:text="|${@pathFormat.days(p.targetWork)} / ${@pathFormat.days(p.targetWait)}|">4 / 4</td>
+                            <td class="mono" style="text-align: right" th:classappend="${p.delta.signum() < 0} ? 'ok-text' : (${p.delta.signum() > 0} ? 'danger-text' : 'muted')"
+                                th:text="${@pathFormat.delta(p.delta)}">−4</td>
+                            <td class="small" th:text="${p.step.targetChange ?: ''}">What changes</td>
+                        </tr>
+                        </tbody>
+                        <tfoot>
+                        <tr>
+                            <th>Total lead time</th><th></th>
+                            <th class="mono" th:text="|${@pathFormat.days(current.work)} / ${@pathFormat.days(current.wait)} = ${@pathFormat.days(current.lead)}|">63 / 76 = 139</th>
+                            <th class="mono" th:text="|${@pathFormat.days(target.work)} / ${@pathFormat.days(target.wait)} = ${@pathFormat.days(target.lead)}|">50 / 33 = 83</th>
+                            <th class="mono" style="text-align: right" th:text="${@pathFormat.delta(target.lead.subtract(current.lead))}">−56</th><th></th>
+                        </tr>
+                        </tfoot>
+                    </table>
+                    <p class="card-body xs muted">Parallel steps count once per group, with the group's longest step, so the total is not the sum of the rows.</p>
+                </div>
+            </section>
+        </th:block>
+    </main>
+</div>
+<!--/* One bar of the lead time chart: totals t, scaled to the longer of the two lead times. */-->
+<div class="path-compare" th:fragment="compare(label, t, scale)">
+    <span class="label" th:text="${label}">Current state</span>
+    <span class="path-bars big">
+        <span class="bar work" th:style="|width: ${@pathFormat.pct(t.work, scale)}%|" th:text="${@pathFormat.days(t.work)}">63</span><span class="bar wait"
+              th:style="|width: ${@pathFormat.pct(t.wait, scale)}%|" th:text="${@pathFormat.days(t.wait)}">76</span>
+    </span>
+    <strong th:text="|${@pathFormat.days(t.lead)} d|">139 d</strong>
+</div>
+</body>
+</html>

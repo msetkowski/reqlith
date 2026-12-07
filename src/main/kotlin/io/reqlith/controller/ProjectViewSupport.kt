@@ -11,6 +11,7 @@ import io.reqlith.model.entity.ProjectStatus
 import io.reqlith.service.BaselineService
 import io.reqlith.service.MarkdownRenderer
 import io.reqlith.service.MembershipService
+import io.reqlith.service.PathService
 import io.reqlith.service.ProjectAccess
 import io.reqlith.service.ReferenceResolver
 import io.reqlith.service.ReviewService
@@ -34,6 +35,7 @@ class ProjectViewSupport(
     private val codec: SnapshotCodec,
     private val baseline: BaselineService,
     private val verification: VerificationService,
+    private val paths: PathService,
 ) {
     fun populate(model: Model, project: Project, user: CurrentUser, document: ProjectDocument, active: String) {
         val role = access.roleOf(project, user)
@@ -63,6 +65,7 @@ class ProjectViewSupport(
         model.addAttribute("openReview", versions.openCandidate(project))
         model.addAttribute("openSuggestionCount", reviews.openSuggestions(project).size)
         model.addAttribute("verificationCount", verification.count(project))
+        model.addAttribute("pathStepCount", paths.stepCount(project))
     }
 
     /**

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Path map · ${project.title}|">Path map</title>
+</head>
+<body>
+<!--/*
+  Path to production, current state. Model: canEditPath; with a map also plan (PathPlan), approvedVersions,
+  linkedVersion (ProjectVersion or null), newerVersion (a later approved version, or null), linkedRequirements.
+*/-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <th:block th:replace="~{fragments/project :: crumbs('Path map')}"></th:block>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <span class="key" th:text="|${project.key} · Path to production|">KEY</span>
+                <h1 class="h-sm">Path map · current state</h1>
+                <p class="summary">How work gets from requirements to production today: phases, teams and the time each step takes.
+                    For planning and estimation; not part of the PRD.</p>
+            </div>
+            <div class="row" th:if="${plan != null}"><a class="btn sm" th:href="@{/p/{k}/path/target(k=${project.key})}">Compare with target</a></div>
+        </section>
+
+        <section class="card" th:if="${plan == null}">
+            <div class="empty">
+                <p>No path map yet.</p>
+                <p class="small" th:unless="${canEditPath}">Owners and contributors of this project can create one.</p>
+                <form th:if="${canEditPath}" method="post" th:action="@{/p/{k}/path(k=${project.key})}" style="margin-top: 12px">
+                    <button class="btn primary" type="submit">Create path map</button>
+                    <p class="xs muted" style="margin-top: 8px">Starts with five phases (requirements processing to release) and seven teams; you can change both.</p>
+                </form>
+            </div>
+        </section>
+
+        <th:block th:if="${plan != null}" th:with="current=${plan.current}">
+            <section class="kpis" aria-label="Key figures">
+                <div class="card kpi">
+                    <span class="label">Release lead time</span>
+                    <span class="kpi-value"><th:block th:text="${@pathFormat.days(current.lead)}">139</th:block> <small>days</small></span>
+                    <span class="xs muted">Requirements to production</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Work time</span>
+                    <span class="kpi-value"><th:block th:text="${@pathFormat.days(current.work)}">63</th:block> <small>days</small></span>
+                    <span class="xs muted">Sum of step work</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Wait time</span>
+                    <span class="kpi-value warn-text"><th:block th:text="${@pathFormat.days(current.wait)}">76</th:block> <small>days</small></span>
+                    <span class="xs muted">Queues and handoffs</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Flow efficiency</span>
+                    <span class="kpi-value" th:text="${current.efficiency != null} ? |${current.efficiency}%| : '—'">45%</span>
+                    <span class="xs muted">Work ÷ lead time</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Automated steps</span>
+                    <span class="kpi-value"><th:block th:text="${current.automated}">2</th:block> <small th:text="|of ${current.mainSteps}|">of 10</small></span>
+                    <span class="xs muted" th:text="${current.bottlenecks == 1} ? '1 flagged bottleneck' : |${current.bottlenecks} flagged bottlenecks|">3 flagged bottlenecks</span>
+                </div>
+            </section>
+
+            <section class="card path-source" aria-label="Requirements">
+                <div class="path-source-body">
+                    <div class="stack tight" style="flex: 1 1 360px">
+                        <span class="label">Requirements · basis of this path</span>
+                        <th:block th:if="${linkedVersion != null}">
+                            <a class="path-version" th:href="@{/p/{k}/v/{s}(k=${project.key},s=${linkedVersion.slug})}"
+                               th:text="|${project.title} · ${linkedVersion.label}|">Project · v1</a>
+                            <span class="small muted"
+                                  th:text="|Approved ${@formats.date(linkedVersion.closedAt)} · ${linkedRequirements} requirements|">Approved</span>
+                        </th:block>
+                        <p class="small" th:if="${linkedVersion == null and approvedVersions.isEmpty()}">
+                            No approved version yet: this path has no approved basis. It can be drafted now and linked once the requirements are approved.</p>
+                        <p class="small" th:if="${linkedVersion == null and !approvedVersions.isEmpty()}">Not linked to an approved version yet.</p>
+                    </div>
+                    <div class="stack tight">
+                        <div class="banner warn" th:if="${newerVersion != null and linkedVersion != null}" role="status"
+                             th:text="|${newerVersion.label} was approved since this path was based on ${linkedVersion.label}.|">Newer</div>
+                        <form class="row" th:if="${canEditPath and !approvedVersions.isEmpty()}" method="post"
+                              th:action="@{/p/{k}/path/version(k=${project.key})}" style="gap: 8px">
+                            <label class="sr-only" for="path-version">Approved version</label>
+                            <select class="select sm" id="path-version" name="version" style="width: auto">
+                                <option th:each="v : ${approvedVersions}" th:value="${v.versionNo}" th:text="${v.label}"
+                                        th:selected="${linkedVersion != null and v.versionNo == linkedVersion.versionNo}">v1</option>
+                            </select>
+                            <button class="btn sm" type="submit" th:text="${linkedVersion == null} ? 'Link version' : 'Change version'">Link</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card" aria-label="Path map">
+                <div class="card-head">
+                    <h2>Path map</h2>
+                    <div class="row small muted path-legend" style="gap: 14px">
+                        <span><span class="swatch auto"></span> Automated</span>
+                        <span><span class="swatch manual"></span> Manual</span>
+                        <span><span class="swatch bottleneck"></span> Bottleneck</span>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <div class="path-board" th:style="|grid-template-columns: 180px repeat(${plan.columns.size()}, minmax(150px, 1fr))|">
+                        <div class="path-corner"></div>
+                        <div class="path-column" th:each="c : ${plan.columns}">
+                            <span th:text="${c.name}">Review</span>
+                            <span class="path-note" th:if="${c.note != null}" th:text="${c.note}">Sequential</span>
+                        </div>
+                        <th:block th:each="l : ${plan.lanes}">
+                            <div class="path-lane">
+                                <strong th:text="${l.name}">Product</strong>
+                                <span class="xs muted" th:if="${l.description != null}" th:text="${l.description}">PO, analysts</span>
+                            </div>
+                            <div class="path-cell" th:each="c : ${plan.columns}">
+                                <article class="path-step" th:each="p : ${plan.cell(l.id, c.id)}"
+                                         th:classappend="${(p.step.automated ? 'auto' : 'manual') + (p.step.bottleneck ? ' bottleneck' : '') + (p.isParallel ? ' parallel' : '')}">
+                                    <div class="path-step-head">
+                                        <span th:text="|Step ${p.number}|">Step 1A</span>
+                                        <span th:text="${p.step.automated} ? 'Auto' : 'Manual'">Manual</span>
+                                    </div>
+                                    <strong th:text="${p.step.title}">Requirements analysis</strong>
+                                    <span class="xs muted" th:text="|Work ${@pathFormat.days(p.step.workDays)}d · Wait ${@pathFormat.days(p.step.waitDays)}d|">Work 5d · Wait 7d</span>
+                                    <span class="path-tag" th:if="${p.isParallel}" th:text="|Parallel with ${p.partOf}|">Parallel with 1A</span>
+                                    <span class="path-tag bad" th:if="${p.step.bottleneck}">Bottleneck</span>
+                                </article>
+                            </div>
+                        </th:block>
+                    </div>
+                </div>
+                <div class="empty small" th:if="${plan.steps.isEmpty()}">No steps yet.</div>
+            </section>
+
+            <div class="split" th:unless="${plan.steps.isEmpty()}">
+                <section class="main card" aria-label="Timeline">
+                    <div class="card-head"><h2 class="h-sm">Timeline · wait and work per step, in days</h2></div>
+                    <div class="card-body path-timeline">
+                        <div class="path-time" th:each="p : ${plan.timeline}">
+                            <span class="mono xs muted" th:text="${p.number}">1A</span>
+                            <span class="small path-time-title" th:text="${p.step.title}">Requirements analysis</span>
+                            <span class="path-bars">
+                                <span class="bar wait" th:style="|width: ${@pathFormat.pct(p.step.waitDays, plan.current.lead)}%|"></span><span class="bar work"
+                                      th:style="|width: ${@pathFormat.pct(p.step.workDays, plan.current.lead)}%|"></span>
+                            </span>
+                            <span class="xs muted mono" th:text="|${@pathFormat.days(p.step.waitDays)} + ${@pathFormat.days(p.step.workDays)}|">7 + 5</span>
+                        </div>
+                        <div class="row xs muted" style="gap: 14px; margin-top: 8px">
+                            <span><span class="swatch wait"></span> Wait</span><span><span class="swatch work"></span> Work</span>
+                        </div>
+                    </div>
+                </section>
+                <aside class="side">
+                    <section class="card" th:with="waits=${plan.largestWaits(5)}">
+                        <div class="card-head"><h2 class="h-sm">Where the time goes</h2></div>
+                        <div class="card-body stack tight">
+                            <p class="small muted" th:if="${waits.second != null}"
+                               th:text="|Largest waits on the path, in days. These ${waits.first.size()} steps hold ${waits.second}% of all waiting.|">Largest waits</p>
+                            <p class="small muted" th:if="${waits.second == null}">No waiting on the path.</p>
+                            <div class="path-wait" th:each="p : ${waits.first}">
+                                <div class="row" style="justify-content: space-between">
+                                    <span class="small" th:text="${p.step.title}">Security review</span>
+                                    <strong class="small" th:text="${@pathFormat.days(p.step.waitDays)}">15</strong>
+                                </div>
+                                <span class="path-bars"><span class="bar wait" th:style="|width: ${@pathFormat.pct(p.step.waitDays, plan.maxWait)}%|"></span></span>
+                            </div>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+        </th:block>
+    </main>
+</div>
+</body>
+</html>

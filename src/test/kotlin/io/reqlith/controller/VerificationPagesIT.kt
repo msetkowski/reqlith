@@ -11,6 +11,7 @@ import io.reqlith.support.Fixtures
 import io.reqlith.support.IntegrationTest
 import io.reqlith.support.TestUsers
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.matchesRegex
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -89,14 +90,8 @@ class VerificationPagesIT(
         mvc.get(base) { with(login(owner)) }.andExpect {
             content { string(containsString("1 rule · 0 examples · 0 probes")) }
             content { string(containsString("Valid")) }
-            content {
-                string(
-                    containsString(
-                        """<span>Verification specs</span>
-            <span class="count">1</span>""",
-                    ),
-                )
-            }
+            // The nav count, whatever the indentation of the menu.
+            content { string(matchesRegex("(?s).*<span>Verification specs</span>\\s*<span class=\"count\">1</span>.*")) }
         }
 
         // A save that cannot go through keeps what was typed.
