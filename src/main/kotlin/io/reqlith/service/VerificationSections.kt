@@ -2,6 +2,7 @@ package io.reqlith.service
 
 import io.reqlith.spectest.AroundVariation
 import io.reqlith.spectest.Assertion
+import io.reqlith.spectest.Assignment
 import io.reqlith.spectest.Change
 import io.reqlith.spectest.CheckExpression
 import io.reqlith.spectest.CheckRules
@@ -9,8 +10,11 @@ import io.reqlith.spectest.Conditional
 import io.reqlith.spectest.ExampleSection
 import io.reqlith.spectest.Existence
 import io.reqlith.spectest.Expression
+import io.reqlith.spectest.GivenLine
+import io.reqlith.spectest.GivenText
 import io.reqlith.spectest.ListVariation
 import io.reqlith.spectest.Membership
+import io.reqlith.spectest.NaturalText
 import io.reqlith.spectest.ProbeSection
 import io.reqlith.spectest.RangeVariation
 import io.reqlith.spectest.Relational
@@ -27,14 +31,25 @@ import io.reqlith.spectest.Strings
  * it came from, so problems the parser reports for a line show next to that field.
  */
 
-data class AssignmentRow(val path: String = "", val value: String = "") {
-    val isBlank: Boolean get() = path.isBlank() && value.isBlank()
+/** A `given` line: [kind] "value" (path = value) or "text" (a precondition in natural language). */
+data class AssignmentRow(val path: String = "", val value: String = "", val kind: String = "value", val text: String = "") {
+    val isBlank: Boolean get() = if (kind == "text") text.isBlank() else path.isBlank() && value.isBlank()
+
+    fun line(): String = if (kind == "text") text.trim() else "${path.trim()} = ${value.trim()}"
+
+    companion object {
+        fun of(line: GivenLine): AssignmentRow = when (line) {
+            is Assignment -> AssignmentRow(line.path.text, SpecFormatter.value(line.value))
+            is GivenText -> AssignmentRow(kind = "text", text = line.text)
+        }
+    }
 }
 
 /**
  * A statement (rule, expect), or a probe check. [kind]: "assert" (left [op] right [within]), "if" (condition, then,
- * optional otherwise) or, for probe checks, "rules" (comma-separated rule names). With op "expression", [left] holds
- * a whole expression such as `a > 1 or b exists`.
+ * optional otherwise), "text" (natural language) or, for probe checks, "rules" (comma-separated rule names). With op
+ * "expression", [left] holds a whole expression such as `a > 1 or b exists`. If / then / else parts may be formal
+ * expressions or sentences: whatever does not parse as formal is read as natural language.
  */
 data class StatementRow(
     val kind: String = "assert",
@@ -46,18 +61,24 @@ data class StatementRow(
     val then: String = "",
     val otherwise: String = "",
     val rules: String = "",
+    val text: String = "",
 ) {
     val isBlank: Boolean get() = when (kind) {
         "if" -> condition.isBlank() && then.isBlank() && otherwise.isBlank()
         "rules" -> rules.isBlank()
+        "text" -> text.isBlank()
         else -> left.isBlank() && right.isBlank()
     }
 
-    /** The assertion as SpecTest text. */
-    fun expression(): String = when (op) {
-        "expression" -> left.trim()
-        in UNARY -> "${left.trim()} $op"
-        else -> "${left.trim()} $op ${right.trim()}" + (if (op in TOLERANT && within.isNotBlank()) " within ${within.trim()}" else "")
+    /** The assertion (or sentence) as SpecTest text. */
+    fun expression(): String = if (kind == "text") {
+        text.trim()
+    } else {
+        when (op) {
+            "expression" -> left.trim()
+            in UNARY -> "${left.trim()} $op"
+            else -> "${left.trim()} $op ${right.trim()}" + (if (op in TOLERANT && within.isNotBlank()) " within ${within.trim()}" else "")
+        }
     }
 
     companion object {
@@ -93,6 +114,8 @@ data class StatementRow(
             is Existence -> StatementRow(left = expression.path.text, op = if (expression.exists) "exists" else "missing")
 
             is Change -> StatementRow(left = expression.path.text, op = if (expression.changed) "changed" else "unchanged")
+
+            is NaturalText -> StatementRow(kind = "text", text = expression.text)
 
             else -> StatementRow(left = SpecFormatter.expression(expression), op = "expression")
         }
@@ -176,7 +199,7 @@ data class SectionForm(
         val givenRows = given.withIndex().filterNot { it.value.isBlank }
         if (givenRows.isNotEmpty()) {
             add(Line("  given:", "given"))
-            givenRows.forEach { (i, row) -> add(Line("    ${row.path.trim()} = ${row.value.trim()}", "given[$i]")) }
+            givenRows.forEach { (i, row) -> add(Line("    ${row.line()}", "given[$i]")) }
         }
         val actionRows = actions.withIndex().filter { it.value.isNotBlank() }
         if (actionRows.isNotEmpty()) {
@@ -234,7 +257,7 @@ data class SectionForm(
                     "example",
                     section.name,
                     covers,
-                    given = section.given.map { AssignmentRow(it.path.text, SpecFormatter.value(it.value)) },
+                    given = section.given.map(AssignmentRow::of),
                     actions = section.actions.map { it.text },
                     statements = section.expect.orEmpty().map(StatementRow::of),
                     cases = section.cases?.let { table ->
@@ -256,7 +279,7 @@ data class SectionForm(
                     "probe",
                     section.name,
                     covers,
-                    given = section.given.map { AssignmentRow(it.path.text, SpecFormatter.value(it.value)) },
+                    given = section.given.map(AssignmentRow::of),
                     actions = section.actions.map { it.text },
                     vary = section.vary.map { v ->
                         when (val variation = v.variation) {
@@ -316,7 +339,9 @@ data class SectionForm(
                 kind = kind,
                 name = p("name"),
                 covers = p("covers"),
-                given = indices("given").map { AssignmentRow(p("given[$it].path"), p("given[$it].value")) },
+                given = indices("given").map {
+                    AssignmentRow(p("given[$it].path"), p("given[$it].value"), p("given[$it].kind").ifEmpty { "value" }, p("given[$it].text"))
+                },
                 actions = indices("actions").map { p("actions[$it]") },
                 statements = indices("statements").map { i ->
                     fun f(field: String) = p("statements[$i].$field")
@@ -325,6 +350,7 @@ data class SectionForm(
                             "assert"
                         },
                         f("left"), f("op").ifEmpty { "==" }, f("right"), f("within"), f("condition"), f("then"), f("otherwise"), f("rules"),
+                        f("text"),
                     )
                 },
                 cases = cases,

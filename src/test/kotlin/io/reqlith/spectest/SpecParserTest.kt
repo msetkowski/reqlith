@@ -79,12 +79,12 @@ class SpecParserTest {
             "The document ends too early: expected 'intent:' or 'rule' or 'example' or 'probe'",
             SpecTest.parse("spec \"T\"\n").problems.single().message,
         )
-        assertEquals("Unexpected character '@'", problem("rule r:\n  a == @").message)
+        assertEquals("Unexpected character '@'", problem("example \"E\":\n  when:\n    go\n  cases:\n    | a || b |\n    | @ || 1 |").message)
     }
 
     @Test
     fun `only the first error of a line is reported, and no tree without a valid parse`() {
-        val analysis = SpecTest.analyze(SpecSamples.spec("rule r:\n  a == == == 1\n  b == 2"))
+        val analysis = SpecTest.analyze(SpecSamples.spec("probe p:\n  vary a from from from 1\n  check a == 1"))
         assertEquals(1, analysis.problems.size)
         assertNull(analysis.document)
     }

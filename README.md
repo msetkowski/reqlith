@@ -70,8 +70,9 @@ specification; development agents read exactly the version that was approved, th
   an optional reason (e.g. no usability baseline for an API). This is a project setting outside versions too: the
   document and the PRD then only list them as not relevant.
 - **Verification specs:** cover requirements with rules, examples (scenarios or tables of cases) and probes written
-  in SpecTest 0.5, a small language for checkable specifications. Edit them in a form per section or as text with
-  live checking of syntax and static rules. Specs always refer to the latest working copy: when a covered
+  in SpecTest 0.5, a small language for checkable specifications. Statements, preconditions and expected outcomes
+  can also be plain sentences: a line that is not formal SpecTest is read as natural language. Edit specs in a form
+  per section or as text with live checking of syntax and static rules. Specs always refer to the latest working copy: when a covered
   requirement changes, the spec shows the change until someone dismisses it. A coverage matrix shows which
   requirements are verified, and how.
 - **Whole-project review:** reviewers accept, request changes or reject a frozen candidate, and can suggest

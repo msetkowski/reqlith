@@ -34,8 +34,9 @@ object SpecTest {
         val pre = Preprocessed.of(source)
         // P4 first: a tab shifts every later token, so the parser's own errors would only confuse.
         pre.tabs().takeIf { it.isNotEmpty() }?.let { tabs -> return Analysis(null, tabs.map { Problem(it, TABS, "P4") }) }
+        val marked = NaturalLanguage.mark(pre)
         val listener = Errors(pre)
-        val lexer = SpecTestLexer(CharStreams.fromString(pre.text)).apply {
+        val lexer = SpecTestLexer(CharStreams.fromString(marked.text)).apply {
             removeErrorListeners()
             addErrorListener(listener)
         }
@@ -45,16 +46,18 @@ object SpecTest {
             addErrorListener(listener)
         }
         val tree = parser.document()
-        if (listener.problems.isNotEmpty()) return Analysis(null, listener.problems.sortedWith(compareBy({ it.line }, { it.column })))
-        return Analysis(AstBuilder(pre, tokens).document(tree), emptyList())
+        if (listener.problems.isNotEmpty()) return Analysis(null, sorted(listener.problems + marked.notes))
+        return Analysis(AstBuilder(pre, tokens).document(tree), sorted(marked.notes))
     }
 
     /** Syntax and static semantics (S1–S10). */
     fun analyze(source: String): Analysis {
         val parsed = parse(source)
         val document = parsed.document ?: return parsed
-        return Analysis(document, SpecChecker.check(document))
+        return Analysis(document, sorted(parsed.problems + SpecChecker.check(document)))
     }
+
+    private fun sorted(problems: List<Problem>) = problems.sortedWith(compareBy({ it.line }, { it.column }))
 
     /** The document in canonical layout; notes on table rows are kept, other trailing comments are not. */
     fun format(document: SpecDocument): String = SpecFormatter.format(document)

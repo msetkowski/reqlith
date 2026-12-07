@@ -55,6 +55,7 @@
             </div>
         </section>
 
+        <div th:replace="~{verification/show :: read-only}"></div>
         <section class="card" th:if="${canEditSpecs}">
             <div class="card-head"><h2 class="h-sm">New verification spec</h2></div>
             <form class="card-body stack" method="post" th:action="@{/p/{k}/verification(k=${project.key})}">

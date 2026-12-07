@@ -18,8 +18,21 @@
  * Reqlith: trailing comments go to the HIDDEN channel instead of being
  * skipped. The parser never sees them either way, but the formatter can
  * keep the notes on table rows.
+ *
+ * Reqlith: natural language. Rule statements, given and expect lines,
+ * checks and if / then / else parts may be sentences. Lines that do not
+ * parse as formal SpecTest are marked before lexing (see NaturalLanguage)
+ * with U+E000, which starts a TEXT token running to the end of the line.
+ * Column titles of a cases table may be words too: U+E001 starts a
+ * CELL_TEXT token running to the next "|".
  */
 lexer grammar SpecTestLexer;
+
+// ------------------------------------------------------------------
+// Natural language (marked before lexing, see the header)
+// ------------------------------------------------------------------
+TEXT      : '\uE000' ~[\n]* ;
+CELL_TEXT : '\uE001' ~[|\n]* ;
 
 // ------------------------------------------------------------------
 // Line breaks with indentation

@@ -35,7 +35,7 @@ data class RuleSection(override val name: String, override val covers: List<Trac
 data class ExampleSection(
     override val name: String,
     override val covers: List<TraceRef>,
-    val given: List<Assignment>,
+    val given: List<GivenLine>,
     val actions: List<Action>,
     val expect: List<Statement>?,
     val cases: CasesTable?,
@@ -45,14 +45,22 @@ data class ExampleSection(
 data class ProbeSection(
     override val name: String,
     override val covers: List<TraceRef>,
-    val given: List<Assignment>,
+    val given: List<GivenLine>,
     val actions: List<Action>,
     val vary: List<Vary>,
     val checks: List<Check>,
     override val at: Pos,
 ) : Section
 
-data class Assignment(val path: Path, val value: Value, val at: Pos)
+/** A `given` line: an assignment, or a precondition in natural language. */
+sealed interface GivenLine {
+    val at: Pos
+}
+
+data class Assignment(val path: Path, val value: Value, override val at: Pos) : GivenLine
+
+/** A precondition in natural language (Reqlith extension, see NaturalLanguage). */
+data class GivenText(val text: String, override val at: Pos) : GivenLine
 
 /** A `when` line: free text that may contain `<path>` placeholders. */
 data class Action(val text: String, val at: Pos) {
@@ -65,7 +73,12 @@ data class Action(val text: String, val at: Pos) {
     }
 }
 
-data class CasesTable(val inputs: List<Path>, val outputs: List<Path>, val rows: List<CasesRow>, val at: Pos)
+data class CasesTable(val inputs: List<Column>, val outputs: List<Column>, val rows: List<CasesRow>, val at: Pos)
+
+/** A cases column: a [path], or (when [path] is null) a title in natural language (Reqlith extension). */
+data class Column(val text: String, val path: Path?, val at: Pos) {
+    val isTitle: Boolean get() = path == null
+}
 
 /** A null cell is the wildcard `*` (input: not set, output: not checked); [comment] is a trailing note without "#". */
 data class CasesRow(val inputs: List<Value?>, val outputs: List<Value?>, val comment: String?, val at: Pos)
@@ -105,6 +118,9 @@ data class Conditional(val condition: Expression, val then: Expression, val othe
 sealed interface Expression {
     val at: Pos
 }
+
+/** A statement, check or if / then / else part in natural language (Reqlith extension, see NaturalLanguage). */
+data class NaturalText(val text: String, override val at: Pos) : Expression
 
 data class Not(val operand: Expression, override val at: Pos) : Expression
 

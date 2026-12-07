@@ -91,7 +91,7 @@ class VerificationPagesIT(
             content {
                 string(
                     containsString(
-                        """Verification
+                        """<span>Verification specs</span>
             <span class="count">1</span>""",
                     ),
                 )
@@ -102,13 +102,13 @@ class VerificationPagesIT(
         mvc.post("$base/VS-01") {
             with(login(owner))
             with(csrf())
-            param("source", "spec \"Cart\"\nrule r:\n  a ==\n")
+            param("source", "spec \"Cart\"\nrule r:\n   a == 1\n")
             param("rowVersion", verification.get(project, "VS-01").rowVersion.toString())
             param("format", "true")
         }.andExpect {
             status { isOk() }
             content { string(containsString("Fix the syntax errors before formatting")) }
-            content { string(containsString("  a ==\n</textarea>")) }
+            content { string(containsString("   a == 1\n</textarea>")) }
         }
 
         mvc.post("$base/VS-01/delete") {

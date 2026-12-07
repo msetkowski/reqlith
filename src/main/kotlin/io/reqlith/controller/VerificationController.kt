@@ -49,7 +49,7 @@ class VerificationController(
     @GetMapping("/p/{key}/verification/coverage")
     fun coverage(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, model: Model): String {
         val project = projects.get(key)
-        val document = populate(model, project, user)
+        val document = populate(model, project, user, active = "coverage")
         model.addAttribute("coverage", verification.coverage(verification.rows(project, document), document))
         return "verification/coverage"
     }
@@ -276,9 +276,9 @@ class VerificationController(
         model.addAttribute("highlight", SpecTest.highlight(source))
     }
 
-    private fun populate(model: Model, project: Project, user: CurrentUser): ProjectDocument {
+    private fun populate(model: Model, project: Project, user: CurrentUser, active: String = "verification"): ProjectDocument {
         val document = documents.fromWorkingCopy(project)
-        support.populate(model, project, user, document, active = "verification")
+        support.populate(model, project, user, document, active = active)
         model.addAttribute("canEditSpecs", verification.canEdit(project, user))
         model.addAttribute("specTestVersion", SpecTest.LANGUAGE_VERSION)
         return document

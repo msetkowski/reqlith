@@ -74,6 +74,10 @@ class SampleData(
         val requirements = transactions.execute { baselineRequirements() }!!
         transactions.execute { if (!exists(SHOP)) shop(requirements) }
         transactions.execute { if (!exists(PAYMENTS)) payments(requirements) }
+        // Members added to the samples later reach existing databases too.
+        transactions.execute {
+            projects.all().filter { it.title in MEMBERS }.forEach { project -> join(project, *MEMBERS.getValue(project.title).invoke(this)) }
+        }
     }
 
     private fun exists(title: String) = projects.all().any { it.title == title }
@@ -94,7 +98,7 @@ class SampleData(
             general(),
             ProjectDetails(SHOP, "Discount tiers and free shipping in the web shop cart.", setOf("cart", "pricing"), setOf("Sales")),
         )
-        join(project, owner2 to MemberRole.OWNER, contrib1 to MemberRole.CONTRIBUTOR, reviewer1 to MemberRole.REVIEWER, reviewer2 to MemberRole.REVIEWER)
+        join(project, *MEMBERS.getValue(SHOP).invoke(this))
         projects.updateBasicInfo(owner1, project, SHOP_BASIC_INFO, project.rowVersion)
         projects.updateSolutionDesign(owner1, projects.get(project.key), SHOP_SOLUTION_DESIGN, projects.get(project.key).rowVersion)
         role(project, "Customer", "Buys products in the web shop.", "Fills the cart and checks out; gets tier discounts.")
@@ -208,7 +212,7 @@ class SampleData(
             general(),
             ProjectDetails(PAYMENTS, "Partners read the status of their payments through an API.", setOf("api"), setOf("Payments")),
         )
-        join(project, contrib1 to MemberRole.CONTRIBUTOR, reviewer1 to MemberRole.REVIEWER)
+        join(project, *MEMBERS.getValue(PAYMENTS).invoke(this))
         projects.updateBasicInfo(owner2, project, PAYMENTS_BASIC_INFO, project.rowVersion)
         val br =
             add(
@@ -254,8 +258,10 @@ class SampleData(
 
     private fun general(): UUID = workspaces.findAll().first { it.key == "GEN" }.id
 
+    /** Adds those who are not members yet (invited by the owner, then accepted). */
     private fun join(project: Project, vararg members: Pair<Person, MemberRole>) {
-        members.forEach { (person, role) ->
+        val current = memberships.members(project).map { it.id.userId }.toSet()
+        members.filter { it.first.userId !in current }.forEach { (person, role) ->
             val invitation = memberships.invite(ownerOf(project), project, person.emailAddress, role)
             memberships.accept(person, invitation.id)
         }
@@ -290,6 +296,13 @@ class SampleData(
     companion object {
         const val SHOP = "Online shop: cart discounts and shipping"
         const val PAYMENTS = "Payment status API"
+
+        /** Members besides the creator; owner1 contributes to the payment API so one user can edit every sample. */
+        private val MEMBERS: Map<String, SampleData.() -> Array<Pair<Person, MemberRole>>> = mapOf(
+            SHOP to
+                { arrayOf(owner2 to MemberRole.OWNER, contrib1 to MemberRole.CONTRIBUTOR, reviewer1 to MemberRole.REVIEWER, reviewer2 to MemberRole.REVIEWER) },
+            PAYMENTS to { arrayOf(owner1 to MemberRole.CONTRIBUTOR, contrib1 to MemberRole.CONTRIBUTOR, reviewer1 to MemberRole.REVIEWER) },
+        )
 
         private val BASELINE = listOf(
             Triple(BaselineCategory.PERFORMANCE, "Pages respond within 2 seconds", "95% of page loads complete within **2 s**, measured at the server."),
@@ -356,6 +369,7 @@ class SampleData(
             |  Prices in EUR.
             |
             |rule discount-tiers covers FR-01:
+            |  Large carts of loyal customers are rewarded, never penalized
             |  if cart.subtotal >= 500 EUR and customer.tier in [GOLD, PLATINUM]
             |  then order.discount == cart.subtotal * 0.1 within 0.01 EUR
             |  else order.discount <= cart.subtotal * 0.05
@@ -382,6 +396,7 @@ class SampleData(
             |    order.total == 540 EUR within 0.01 EUR
             |    order.status == CONFIRMED
             |    customer.loyaltyPoints changed
+            |    the confirmation shows the discount next to the total
             |
             |example "Free shipping threshold" covers free-shipping, FR-02:
             |  given:
@@ -439,6 +454,7 @@ class SampleData(
             |
             |example "Paid payment" covers status-known:
             |  given:
+            |    a partner with one captured payment
             |    payment.id = "PAY-1001"
             |    payment.captured = true
             |  when:

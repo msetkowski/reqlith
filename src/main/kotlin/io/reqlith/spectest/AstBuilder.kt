@@ -91,8 +91,9 @@ internal class AstBuilder(private val pre: Preprocessed, private val tokens: Buf
         TraceRef(it.text, it.identifier() == null, pos(it.start))
     }
 
-    private fun given(ctx: GivenBlockContext?): List<Assignment> = ctx?.assignment().orEmpty().map {
-        Assignment(path(it.path()), value(it.value()), pos(it.start))
+    private fun given(ctx: GivenBlockContext?): List<GivenLine> = ctx?.assignment().orEmpty().map {
+        it.TEXT()?.let { text -> GivenText(text(text.symbol), pos(text.symbol, text.symbol.text.length - 1)) }
+            ?: Assignment(path(it.path()), value(it.value()), pos(it.start))
     }
 
     private fun actions(ctx: WhenBlockContext?): List<Action> = ctx?.FREE_TEXT().orEmpty().map { Action(it.text.trimEnd(), pos(it.symbol)) }
@@ -100,8 +101,8 @@ internal class AstBuilder(private val pre: Preprocessed, private val tokens: Buf
     private fun cases(ctx: SpecTestParser.CasesBlockContext): CasesTable {
         val header = ctx.tableHeader()
         return CasesTable(
-            inputs = header.inputs.path().map(::path),
-            outputs = header.outputs.path().map(::path),
+            inputs = header.inputs.headerCell().map(::column),
+            outputs = header.outputs.headerCell().map(::column),
             rows = ctx.tableRow().map { row ->
                 // The note is the comment after the closing "|", on the row's own line.
                 val note = tokens.getHiddenTokensToRight(row.stop.tokenIndex).orEmpty()
@@ -111,6 +112,11 @@ internal class AstBuilder(private val pre: Preprocessed, private val tokens: Buf
             at = pos(ctx.start),
         )
     }
+
+    private fun column(ctx: SpecTestParser.HeaderCellContext): Column = ctx.CELL_TEXT()?.let {
+        val text = text(it.symbol).trim()
+        Column(text, null, pos(it.symbol, text.length))
+    } ?: path(ctx.path()).let { Column(it.text, it, it.at) }
 
     private fun cell(ctx: TableValueContext): Value? = ctx.value()?.let(::value)
 
@@ -125,21 +131,27 @@ internal class AstBuilder(private val pre: Preprocessed, private val tokens: Buf
 
     private fun check(ctx: CheckInstructionContext): Check = when (ctx) {
         is CheckRulesContext -> CheckRules(ctx.identifier().map { Name(it.text, pos(it.start)) }, pos(ctx.start))
-        is CheckExpressionContext -> CheckExpression(expression(ctx.expression()), pos(ctx.start))
+        is CheckExpressionContext -> CheckExpression(clause(ctx.clause()), pos(ctx.start))
         else -> error("Unknown check ${ctx.javaClass.simpleName}")
     }
 
     private fun statement(ctx: StatementL1Context): Statement = when (ctx) {
-        is AssertionL1Context -> Assertion(expression(ctx.expression()), pos(ctx.start))
-        is ConditionalL1Context -> Conditional(expression(ctx.cond), expression(ctx.thenE), ctx.elseE?.let(::expression), pos(ctx.start))
+        is AssertionL1Context -> Assertion(clause(ctx.clause()), pos(ctx.start))
+        is ConditionalL1Context -> Conditional(clause(ctx.cond), clause(ctx.thenE), ctx.elseE?.let(::clause), pos(ctx.start))
         else -> error("Unknown statement ${ctx.javaClass.simpleName}")
     }
 
     private fun statement(ctx: StatementL2Context): Statement = when (ctx) {
-        is AssertionL2Context -> Assertion(expression(ctx.expression()), pos(ctx.start))
-        is ConditionalL2Context -> Conditional(expression(ctx.cond), expression(ctx.thenE), ctx.elseE?.let(::expression), pos(ctx.start))
+        is AssertionL2Context -> Assertion(clause(ctx.clause()), pos(ctx.start))
+        is ConditionalL2Context -> Conditional(clause(ctx.cond), clause(ctx.thenE), ctx.elseE?.let(::clause), pos(ctx.start))
         else -> error("Unknown statement ${ctx.javaClass.simpleName}")
     }
+
+    /** A formal expression or a sentence (TEXT starts with the natural-language mark, which is not part of the text). */
+    private fun clause(ctx: SpecTestParser.ClauseContext): Expression =
+        ctx.TEXT()?.let { NaturalText(text(it.symbol), pos(it.symbol, it.symbol.text.length - 1)) } ?: expression(ctx.expression())
+
+    private fun text(token: Token) = token.text.drop(1).trimEnd()
 
     private fun expression(ctx: ExpressionContext): Expression = when (ctx) {
         is NotExpressionContext -> Not(expression(ctx.expression()), pos(ctx.start))

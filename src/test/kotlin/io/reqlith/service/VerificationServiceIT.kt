@@ -40,9 +40,9 @@ class VerificationServiceIT(
         assertTrue(SpecTest.analyze(spec.source).isValid)
         assertEquals("VS-02", verification.create(owner, project, "Second").key)
 
-        val broken = "spec \"Refunds, renamed\"\r\nrule r covers FR-01:\r\n  a ==\r\n"
+        val broken = "spec \"Refunds, renamed\"\r\nrule r covers FR-01:\r\n   a == 1\r\n"
         val saved = verification.update(owner, project, "vs-01", broken, spec.rowVersion)
-        assertEquals("spec \"Refunds, renamed\"\nrule r covers FR-01:\n  a ==\n", saved.source)
+        assertEquals("spec \"Refunds, renamed\"\nrule r covers FR-01:\n   a == 1\n", saved.source)
         assertEquals("Refunds, renamed", saved.title, "read from the spec line even while the text does not parse")
         assertEquals(1, saved.problemCount)
         assertFailsWith<ValidationException> { verification.update(owner, project, "VS-01", broken, saved.rowVersion, format = true) }

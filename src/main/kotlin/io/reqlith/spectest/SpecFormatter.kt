@@ -72,10 +72,17 @@ internal object SpecFormatter {
         append(":\n")
     }
 
-    private fun StringBuilder.given(given: List<Assignment>) {
+    private fun StringBuilder.given(given: List<GivenLine>) {
         if (given.isEmpty()) return
         append(I1).append("given:\n")
-        given.forEach { append(I2).append(it.path.text).append(" = ").append(value(it.value)).append('\n') }
+        given.forEach { line ->
+            append(I2)
+            when (line) {
+                is Assignment -> append(line.path.text).append(" = ").append(value(line.value))
+                is GivenText -> append(line.text)
+            }
+            append('\n')
+        }
     }
 
     private fun StringBuilder.actions(actions: List<Action>) {
@@ -146,6 +153,8 @@ internal object SpecFormatter {
         is Existence -> "${expression.path.text} ${if (expression.exists) "exists" else "missing"}"
 
         is Change -> "${expression.path.text} ${if (expression.changed) "changed" else "unchanged"}"
+
+        is NaturalText -> expression.text
     }
 
     fun arithmetic(arithmetic: Arithmetic): String = when (arithmetic) {

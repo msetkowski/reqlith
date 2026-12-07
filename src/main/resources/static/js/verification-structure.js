@@ -21,12 +21,17 @@
     if (element) element.hidden = !visible;
   }
 
-  // A statement shows the parts of its kind (assert, if, rules); an assertion hides value and tolerance as needed.
-  function statement(row) {
-    var kind = row.querySelector("[data-st-kind]").value;
+  // A row shows the parts of its kind (statements: assert, if, text, rules; given lines: value, text).
+  function kindParts(row, select) {
+    var kind = select.value;
     row.querySelectorAll("[data-kind-part]").forEach(function (part) {
       show(part, part.getAttribute("data-kind-part") === kind);
     });
+  }
+
+  // An assertion also hides value and tolerance as its operator needs.
+  function statement(row) {
+    kindParts(row, row.querySelector("[data-st-kind]"));
     var op = row.querySelector("[data-st-op]").value;
     row.querySelector(".se-assert").classList.toggle("whole", op === "expression");
     show(row.querySelector("[data-st-right]"), UNARY.indexOf(op) < 0);
@@ -48,6 +53,7 @@
 
   function init(root) {
     root.querySelectorAll(".se-statement").forEach(statement);
+    root.querySelectorAll(".se-given").forEach(function (row) { kindParts(row, row.querySelector("[data-given-kind]")); });
     root.querySelectorAll(".se-vary").forEach(vary);
     numberActions();
   }
@@ -56,13 +62,14 @@
     var name = button.getAttribute("data-add-row");
     var template = document.querySelector('template[data-template="' + name + '"]');
     var holder = document.createElement("div");
-    holder.innerHTML = template.innerHTML.replace(/__i__/g, String(next++));
+    holder.innerHTML = template.innerHTML.replace(/NEW_ROW/g, String(next++));
     var row = holder.firstElementChild;
     document.querySelector('[data-rows="' + name + '"]').appendChild(row);
     var kind = button.getAttribute("data-kind");
-    if (kind) row.querySelector("[data-st-kind]").value = kind;
+    if (kind) row.querySelector("[data-st-kind], [data-given-kind]").value = kind;
     init(row.parentElement);
-    var input = row.querySelector("input");
+    // The first field of the row's kind: the others are hidden.
+    var input = Array.prototype.find.call(row.querySelectorAll("input"), function (el) { return el.offsetParent !== null; });
     if (input) input.focus();
   }
 
@@ -106,15 +113,24 @@
     th.className = side;
     th.setAttribute("data-col", col);
     th.setAttribute("data-side", side);
-    th.innerHTML = '<div class="row se-col"><input class="input sm mono" aria-label="' + (side === "in" ? "Input column" : "Output column") +
-      '" placeholder="' + (side === "in" ? "input.path" : "output.path") + '" name="cases.' + (side === "in" ? "inputs" : "outputs") + "[" + col +
+    th.innerHTML = '<div class="row se-col"><input class="input sm" aria-label="' + (side === "in" ? "Input column" : "Output column") +
+      '" placeholder="path or title" name="cases.' + (side === "in" ? "inputs" : "outputs") + "[" + col +
       ']"><button class="se-x" type="button" data-remove-col aria-label="Remove column">×</button></div>';
-    var headRow = table.querySelector("thead tr");
+    var headRow = table.querySelector("thead tr.se-cols");
     headRow.insertBefore(th, headRow.querySelector(side === "in" ? "th.sep" : "th.note"));
     table.querySelectorAll("tbody tr").forEach(function (tr) {
       tr.insertBefore(cell(tr.getAttribute("data-index"), side, col), tr.querySelector(side === "in" ? "td.sep" : "td.note"));
     });
+    groups(table);
     th.querySelector("input").focus();
+  }
+
+  // The GIVEN and THEN headings span their columns.
+  function groups(table) {
+    ["in", "out"].forEach(function (side) {
+      var heading = table.querySelector('thead th[data-group="' + side + '"]');
+      if (heading) heading.colSpan = Math.max(1, columns(table, side).length);
+    });
   }
 
   document.addEventListener("click", function (event) {
@@ -133,6 +149,7 @@
       var th = target.closest("th");
       var selector = '[data-side="' + th.getAttribute("data-side") + '"][data-col="' + th.getAttribute("data-col") + '"]';
       table.querySelectorAll(selector).forEach(function (el) { el.remove(); });
+      groups(table);
     } else {
       return;
     }
@@ -142,6 +159,8 @@
   document.addEventListener("change", function (event) {
     var row = event.target.closest(".se-statement");
     if (row && event.target.matches("[data-st-kind], [data-st-op]")) statement(row);
+    var givenRow = event.target.closest(".se-given");
+    if (givenRow && event.target.matches("[data-given-kind]")) kindParts(givenRow, event.target);
     var varyRow = event.target.closest(".se-vary");
     if (varyRow && event.target.matches("[data-vary-form]")) vary(varyRow);
   });

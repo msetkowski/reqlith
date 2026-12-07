@@ -41,6 +41,7 @@
             <div th:replace="~{verification/show :: view-switch('structure')}"></div>
         </section>
         <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
+        <div th:replace="~{verification/show :: read-only}"></div>
         <div class="banner danger" th:unless="${fieldErrors.isEmpty() and formErrors.isEmpty()}" role="alert">Not saved: fix the marked fields.</div>
         <section th:replace="~{verification/show :: changes}"></section>
 
@@ -151,9 +152,12 @@
                                 <div th:replace="~{:: given-row(${i.index}, ${g})}"></div>
                             </th:block>
                         </div>
-                        <button class="add" type="button" data-add-row="given">+ Assignment</button>
+                        <div class="row" style="gap: 16px">
+                            <button class="add" type="button" data-add-row="given">+ Assignment</button>
+                            <button class="add" type="button" data-add-row="given" data-kind="text">+ Text</button>
+                        </div>
                         <p class="xs muted">Values in SpecTest: <span class="mono">GOLD</span>, <span class="mono">"PL"</span>, <span class="mono">600 EUR</span>,
-                            <span class="mono">true</span>, <span class="mono">["PL", "DE"]</span>.</p>
+                            <span class="mono">true</span>, <span class="mono">["PL", "DE"]</span>. Or describe the state in words.</p>
                     </div>
                 </section>
 
@@ -204,11 +208,12 @@
                             <button class="add" type="button" data-add-row="statements" data-kind="assert" th:text="${kind == 'probe'} ? '+ check expression' : '+ Assertion'">+ Assertion</button>
                             <button class="add" type="button" data-add-row="statements" data-kind="if" th:unless="${kind == 'probe'}">+ if / then / else</button>
                             <button class="add" type="button" data-add-row="statements" data-kind="rules" th:if="${kind == 'probe'}">+ check rules</button>
+                            <button class="add" type="button" data-add-row="statements" data-kind="text">+ Text</button>
                         </div>
                         <p class="xs muted" th:if="${kind == 'rule'}">Allowed here: comparisons with optional <span class="mono">within</span>, <span class="mono">in</span> /
                             <span class="mono">not in</span>, <span class="mono">exists</span> / <span class="mono">missing</span>, arithmetic and
                             <span class="mono">count, sum, min, max, abs, length</span>. <span class="mono">changed</span> / <span class="mono">unchanged</span>
-                            are not allowed in rules (S3).</p>
+                            are not allowed in rules (S3). Or write the statement in words: anything that is not formal is read as natural language.</p>
                     </div>
                 </section>
 
@@ -218,15 +223,23 @@
                     <div class="table-wrap">
                         <table class="se-cases" data-cases>
                             <thead>
-                            <tr>
+                            <tr class="se-groups">
+                                <th class="num"></th>
+                                <th class="in" data-group="in" th:colspan="${form.cases.inputs.size() > 0 ? form.cases.inputs.size() : 1}">GIVEN · inputs</th>
+                                <th class="sep" aria-hidden="true"></th>
+                                <th class="out" data-group="out" th:colspan="${form.cases.outputs.size() > 0 ? form.cases.outputs.size() : 1}">THEN · expected (==)</th>
+                                <th></th>
+                                <th></th>
+                            </tr>
+                            <tr class="se-cols">
                                 <th class="num"></th>
                                 <th class="in" th:each="c, j : ${form.cases.inputs}" th:attr="data-col=${j.index},data-side='in'">
-                                    <div class="row se-col"><input class="input sm mono" th:name="|cases.inputs[${j.index}]|" th:value="${c}" aria-label="Input column" placeholder="input.path">
+                                    <div class="row se-col"><input class="input sm" th:name="|cases.inputs[${j.index}]|" th:value="${c}" aria-label="Input column" placeholder="path or title">
                                         <button class="se-x" type="button" data-remove-col aria-label="Remove column">×</button></div>
                                 </th>
                                 <th class="sep" aria-hidden="true"></th>
                                 <th class="out" th:each="c, j : ${form.cases.outputs}" th:attr="data-col=${j.index},data-side='out'">
-                                    <div class="row se-col"><input class="input sm mono" th:name="|cases.outputs[${j.index}]|" th:value="${c}" aria-label="Output column" placeholder="output.path">
+                                    <div class="row se-col"><input class="input sm" th:name="|cases.outputs[${j.index}]|" th:value="${c}" aria-label="Output column" placeholder="path or title">
                                         <button class="se-x" type="button" data-remove-col aria-label="Remove column">×</button></div>
                                 </th>
                                 <th class="note">Note</th>
@@ -254,7 +267,7 @@
                             <button class="add" type="button" data-add-case-row>+ Row</button>
                             <button class="add" type="button" data-add-col="in">+ Input column</button>
                             <button class="add" type="button" data-add-col="out">+ Output column</button>
-                            <span class="xs muted" style="margin-left: auto">inputs <span class="mono">||</span> expected outputs (==) · empty or <span class="mono">*</span>: input not set, output not checked</span>
+                            <span class="xs muted" style="margin-left: auto">Column titles are paths or words. Every row has a value for each column; empty or <span class="mono">*</span>: input not set, output not checked</span>
                         </div>
                     </div>
                 </section>
@@ -268,11 +281,11 @@
                             th:text="${kind == 'example'} ? 'Delete example' : |Delete ${kind}|">Delete</button>
                 </div>
 
-                <!--/* Row templates for the browser (index __i__) */-->
-                <template data-template="given"><div th:replace="~{:: given-row('__i__', ${blankGiven})}"></div></template>
-                <template data-template="actions"><li th:replace="~{:: action-row('__i__', '')}"></li></template>
-                <template data-template="vary"><div th:replace="~{:: vary-row('__i__', ${blankVary}, null)}"></div></template>
-                <template data-template="statements"><div th:replace="~{:: statement-row('__i__', ${blankStatement}, ${kind})}"></div></template>
+                <!--/* Row templates for the browser (index NEW_ROW) */-->
+                <template data-template="given"><div th:replace="~{:: given-row('NEW_ROW', ${blankGiven})}"></div></template>
+                <template data-template="actions"><li th:replace="~{:: action-row('NEW_ROW', '')}"></li></template>
+                <template data-template="vary"><div th:replace="~{:: vary-row('NEW_ROW', ${blankVary}, null)}"></div></template>
+                <template data-template="statements"><div th:replace="~{:: statement-row('NEW_ROW', ${blankStatement}, ${kind})}"></div></template>
             </form>
 
             <!--/* Context */-->
@@ -325,12 +338,21 @@
     </main>
 </div>
 
-<!--/* Row fragments; `i` is the row index (a number, or __i__ in templates). */-->
+<!--/* Row fragments; `i` is the row index: a number, or NEW_ROW in the templates (not __i__, which Thymeleaf reads as preprocessing). */-->
 <div class="se-row se-given" data-row th:fragment="given-row(i, g)">
-    <input class="input sm mono" th:name="|given[${i}].path|" th:value="${g.path}" aria-label="Path" placeholder="customer.tier">
-    <span class="muted" aria-hidden="true">=</span>
-    <input class="input sm mono" th:name="|given[${i}].value|" th:value="${g.value}" aria-label="Value" placeholder="GOLD">
-    <button class="se-x" type="button" data-remove-row aria-label="Remove assignment">×</button>
+    <select class="select sm" th:name="|given[${i}].kind|" data-given-kind aria-label="Given line kind">
+        <option value="value" th:selected="${g.kind == 'value'}">path = value</option>
+        <option value="text" th:selected="${g.kind == 'text'}">text</option>
+    </select>
+    <div class="se-given-value" data-kind-part="value">
+        <input class="input sm mono" th:name="|given[${i}].path|" th:value="${g.path}" aria-label="Path" placeholder="customer.tier">
+        <span class="muted" aria-hidden="true">=</span>
+        <input class="input sm mono" th:name="|given[${i}].value|" th:value="${g.value}" aria-label="Value" placeholder="GOLD">
+    </div>
+    <div data-kind-part="text">
+        <input class="input sm" th:name="|given[${i}].text|" th:value="${g.text}" aria-label="Precondition in words" placeholder="a gold customer with a full cart">
+    </div>
+    <button class="se-x" type="button" data-remove-row aria-label="Remove given line">×</button>
     <div class="field-error" th:each="e : ${fieldErrors['given[' + i + ']']}" th:text="${e}">error</div>
 </div>
 
@@ -363,6 +385,7 @@
     <select class="select sm" th:name="|statements[${i}].kind|" data-st-kind aria-label="Statement kind">
         <option value="assert" th:selected="${st.kind == 'assert'}" th:text="${kind == 'probe'} ? 'check' : 'assert'">assert</option>
         <option value="if" th:selected="${st.kind == 'if'}" th:unless="${kind == 'probe'}">if / then</option>
+        <option value="text" th:selected="${st.kind == 'text'}">text</option>
         <option value="rules" th:selected="${st.kind == 'rules'}" th:if="${kind == 'probe'}">check rules</option>
     </select>
     <div class="se-assert" data-kind-part="assert">
@@ -375,9 +398,15 @@
         <input class="input sm mono" th:name="|statements[${i}].within|" th:value="${st.within}" data-st-within aria-label="Tolerance" placeholder="within">
     </div>
     <div class="se-if" data-kind-part="if">
-        <span class="se-label">IF</span><input class="input sm mono" th:name="|statements[${i}].condition|" th:value="${st.condition}" aria-label="If">
-        <span class="se-label">THEN</span><input class="input sm mono" th:name="|statements[${i}].then|" th:value="${st.then}" aria-label="Then">
-        <span class="se-label">ELSE</span><input class="input sm mono" th:name="|statements[${i}].otherwise|" th:value="${st.otherwise}" aria-label="Else" placeholder="optional">
+        <span class="se-label">IF</span><input class="input sm" th:name="|statements[${i}].condition|" th:value="${st.condition}" aria-label="If"
+                                               placeholder="a condition, formal or in words">
+        <span class="se-label">THEN</span><input class="input sm" th:name="|statements[${i}].then|" th:value="${st.then}" aria-label="Then"
+                                                 placeholder="what must hold, formal or in words">
+        <span class="se-label">ELSE</span><input class="input sm" th:name="|statements[${i}].otherwise|" th:value="${st.otherwise}" aria-label="Else" placeholder="optional">
+    </div>
+    <div data-kind-part="text">
+        <input class="input sm" th:name="|statements[${i}].text|" th:value="${st.text}" aria-label="In words"
+               th:placeholder="${kind == 'rule'} ? 'what must hold, in words' : (${kind == 'probe'} ? 'what must hold for every variant, in words' : 'the expected outcome, in words')">
     </div>
     <div class="se-rules" data-kind-part="rules">
         <input class="input sm mono" th:name="|statements[${i}].rules|" th:value="${st.rules}" list="se-suggestions" aria-label="Rules" placeholder="rule-name, other-rule">

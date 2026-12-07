@@ -65,12 +65,18 @@ class VerificationStructureIT(
         }
         mvc.get("$base?section=3") { with(login(owner)) }.andExpect {
             content { string(containsString("example · scenario")) }
+            // Rows added in the browser get their index from this placeholder; without it they would never be saved.
+            content { string(containsString("""name="statements[NEW_ROW].left"""")) }
+            content { string(containsString("""name="given[NEW_ROW].text"""")) }
+            content { string(containsString("""name="actions[NEW_ROW]"""")) }
             content { string(containsString("""name="given[1].value" value="&quot;PL&quot;"""")) }
             content { string(containsString("""name="statements[1].within" value="0.01 EUR"""")) }
             content { string(containsString("""<span class="se-via">via rule</span>""")) }
         }
         mvc.get("$base?section=4") { with(login(owner)) }.andExpect {
             content { string(containsString("example · cases")) }
+            content { string(containsString("""<th class="in" data-group="in" colspan="2">GIVEN · inputs</th>""")) }
+            content { string(containsString("""<th class="out" data-group="out" colspan="2">THEN · expected (==)</th>""")) }
             content { string(containsString("""name="cases.inputs[1]" value="cart.oversized"""")) }
             content { string(containsString("""name="cases.rows[0].note" value="just below the threshold"""")) }
         }
@@ -145,21 +151,24 @@ class VerificationStructureIT(
             content { string(containsString("""value="0 EUR EUR"""")) }
             content { string(containsString("""value="Discount Tiers"""")) }
         }
-        mvc.post("$base/sections/0") {
+        // vary lines stay formal (statements would be read as natural language instead).
+        mvc.post("$base/sections/5") {
             with(login(owner))
             with(csrf())
             param("rowVersion", before.rowVersion.toString())
-            param("kind", "rule")
-            param("name", "discount-tiers")
-            param("statements[3].kind", "assert")
-            param("statements[3].left", "order.discount")
-            param("statements[3].op", ">=")
-            param("statements[3].right", "0 EUR EUR")
+            param("kind", "probe")
+            param("name", "discount-boundary")
+            param("vary[3].path", "cart.subtotal")
+            param("vary[3].form", "range")
+            param("vary[3].a", "1 EUR")
+            param("vary[3].b", "")
+            param("statements[0].kind", "text")
+            param("statements[0].text", "the discount never goes negative")
         }.andExpect {
             status { isOk() }
-            content {
-                string(containsString("""<div class="field-error">Unexpected &#39;EUR&#39;: expected a line indented by 2 spaces or end of line</div>"""))
-            }
+            content { string(containsString("""<div class="field-error">The document ends too early""").let { not(it) }) }
+            content { string(containsString("Not saved: fix the marked fields.")) }
+            content { string(containsString("""name="vary[0].a" value="1 EUR"""")) }
         }
         mvc.post("$base/sections/3") {
             with(login(owner))
@@ -225,6 +234,7 @@ class VerificationStructureIT(
         fixtures.addMember(project, reviewer, MemberRole.REVIEWER)
         mvc.get(base) { with(login(reviewer)) }.andExpect {
             content { string(containsString("""<fieldset class="se-fieldset" disabled="disabled">""")) }
+            content { string(containsString("Read only: owners and contributors of this project can change its verification specs.")) }
             content { string(not(containsString("+ Probe"))) }
         }
         mvc.post("$base/sections") {
@@ -234,7 +244,7 @@ class VerificationStructureIT(
         }.andExpect { status { isForbidden() } }
 
         val key = base.substringAfterLast('/')
-        verification.update(owner, project, key, "spec \"Cart\"\nrule r:\n  a ==\n", verification.get(project, key).rowVersion)
+        verification.update(owner, project, key, "spec \"Cart\"\nrule r:\n   a == 1\n", verification.get(project, key).rowVersion)
         mvc.get(base) { with(login(owner)) }.andExpect {
             content { string(containsString("The text has syntax errors, so it cannot be shown as structure.")) }
         }

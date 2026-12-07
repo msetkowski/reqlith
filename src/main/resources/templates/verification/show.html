@@ -49,6 +49,7 @@
             </section>
             <div class="banner danger" th:if="${error}" th:text="${error.message}" role="alert">Error</div>
             <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
+            <div th:replace="~{:: read-only}"></div>
 
             <section class="card spec-changes" th:fragment="changes" th:unless="${row.changes.isEmpty()}" aria-label="Changed requirements">
                 <div class="card-head">
@@ -141,6 +142,11 @@ probe name:
             <button class="btn danger sm" type="submit" th:text="|Delete ${spec.key}|">Delete</button>
         </form>
     </main>
+</div>
+
+<!--/* Tells people who cannot change specs why the page is read-only. */-->
+<div class="banner info" th:fragment="read-only" th:unless="${canEditSpecs}" role="status">
+    Read only: owners and contributors of this project can change its verification specs.
 </div>
 
 <!--/* Structure | Text switch; `current` is the view shown. */-->

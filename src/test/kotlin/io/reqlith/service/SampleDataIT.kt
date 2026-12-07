@@ -1,6 +1,7 @@
 package io.reqlith.service
 
 import io.reqlith.model.entity.BaselineCategory
+import io.reqlith.model.entity.MemberRole
 import io.reqlith.model.entity.ProjectStatus
 import io.reqlith.repository.AppUserRepository
 import io.reqlith.support.IntegrationTest
@@ -46,6 +47,8 @@ class SampleDataIT(
 
         val payments = projects.all().single { it.title == SampleData.PAYMENTS }
         assertEquals(null, payments.latestApprovedVersion)
+        val owner1 = appUsers.findBySubject("50d6a495-9c56-4965-88c7-2141eebe12a2")!!
+        assertEquals(MemberRole.CONTRIBUTOR, memberships.members(payments).single { it.id.userId == owner1.id }.role, "owner1 can edit every sample")
         val paymentsDocument = documents.fromWorkingCopy(payments)
         val paymentsSpec = verification.rows(payments, paymentsDocument).single()
         assertEquals(emptyList(), paymentsSpec.analysis.errors)

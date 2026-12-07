@@ -61,7 +61,7 @@ private class Checks(private val document: SpecDocument) {
         section.expect?.forEach { statement(it, changeAllowed = true, where = "expect") }
         val cases = section.cases
         if (cases != null) {
-            (cases.inputs + cases.outputs).forEach { singlePath(it, "a table column") }
+            (cases.inputs + cases.outputs).mapNotNull { it.path }.forEach { singlePath(it, "a table column") }
             cases.rows.forEach { row ->
                 // S4
                 if (row.inputs.size != cases.inputs.size || row.outputs.size != cases.outputs.size) {
@@ -74,7 +74,13 @@ private class Checks(private val document: SpecDocument) {
                 }
             }
         }
-        placeholders(section.actions, section.given.map { it.path.text } + cases?.inputs.orEmpty().map { it.text }, "given or a cases input column")
+        placeholders(
+            section.actions,
+            section.given.filterIsInstance<Assignment>().map {
+                it.path.text
+            } + cases?.inputs.orEmpty().map { it.text },
+            "given or a cases input column",
+        )
     }
 
     private fun probe(section: ProbeSection) {
@@ -84,7 +90,7 @@ private class Checks(private val document: SpecDocument) {
             variation(vary)
         }
         // Varied paths are inputs of a probe, like given values.
-        placeholders(section.actions, section.given.map { it.path.text } + section.vary.map { it.path.text }, "given or vary")
+        placeholders(section.actions, section.given.filterIsInstance<Assignment>().map { it.path.text } + section.vary.map { it.path.text }, "given or vary")
         section.checks.forEach { check ->
             when (check) {
                 is CheckRules -> check.names.forEach { ruleRef(it.text, it.at, "check rules") }
@@ -93,7 +99,8 @@ private class Checks(private val document: SpecDocument) {
         }
     }
 
-    private fun assignment(assignment: Assignment) {
+    private fun assignment(line: GivenLine) {
+        val assignment = line as? Assignment ?: return
         singlePath(assignment.path, "given")
         (assignment.value as? ListValue)?.let(::listUnits)
     }
@@ -209,6 +216,9 @@ private class Checks(private val document: SpecDocument) {
                     )
                 }
             }
+
+            // Natural language is read by people, not checked.
+            is NaturalText -> Unit
         }
     }
 

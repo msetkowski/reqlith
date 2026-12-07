@@ -8,6 +8,9 @@
  *
  * Static semantics S1-S11 (SpecTest_MVP_0.5.txt) are checked on the
  * parse tree, not here.
+ *
+ * Reqlith: statements, given lines, checks and if / then / else parts
+ * may also be natural language (TEXT, see the lexer header).
  */
 parser grammar SpecTestParser;
 
@@ -82,6 +85,7 @@ givenBlock
 
 assignment
     : NL2 path ASSIGN value
+    | NL2 TEXT                                                            // Reqlith: natural language
     ;
 
 whenBlock
@@ -101,7 +105,13 @@ tableHeader
     ;
 
 headerCells
-    : path ( PIPE path )*
+    : headerCell ( PIPE headerCell )*
+    ;
+
+// Reqlith: a column is a path, or a title in words.
+headerCell
+    : path
+    | CELL_TEXT
     ;
 
 tableRow
@@ -138,22 +148,41 @@ probeValue
 
 checkInstruction
     : NL1 CHECK RULES identifier ( COMMA identifier )*                    # checkRules
-    | NL1 CHECK expression                                                # checkExpression
+    | NL1 CHECK clause                                                    # checkExpression
     ;
 
 // ==================================================================
 // Statements
 // ==================================================================
 statementL1
-    : NL1 expression                                                      # assertionL1
-    | NL1 IF cond=expression NL1 THEN thenE=expression
-      ( NL1 ELSE elseE=expression )?                                      # conditionalL1
+    : NL1 clause                                                          # assertionL1
+    | NL1 IF cond=clause NL1 THEN thenE=clause
+      ( NL1 ELSE elseE=clause )?                                          # conditionalL1
     ;
 
 statementL2
-    : NL2 expression                                                      # assertionL2
-    | NL2 IF cond=expression NL2 THEN thenE=expression
-      ( NL2 ELSE elseE=expression )?                                      # conditionalL2
+    : NL2 clause                                                          # assertionL2
+    | NL2 IF cond=clause NL2 THEN thenE=clause
+      ( NL2 ELSE elseE=clause )?                                          # conditionalL2
+    ;
+
+// Reqlith: a formal expression or a natural-language sentence.
+clause
+    : expression
+    | TEXT
+    ;
+
+// Reqlith: entry points that tell formal lines from natural language.
+formalExpression
+    : expression EOF
+    ;
+
+formalAssignment
+    : path ASSIGN value EOF
+    ;
+
+formalPath
+    : path EOF
     ;
 
 // ==================================================================

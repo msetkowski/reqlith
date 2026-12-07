@@ -253,6 +253,7 @@ body:has(.workbench) .app-header { position: sticky; top: 0; z-index: 30; }
 .sidenav .sections a { padding: 6px 12px; font-size: 13px; }
 .sidenav .count { color: var(--muted); font-size: 12px; }
 .sidenav-label { margin: 20px 12px 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sidenav-label.sidenav-group { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 
 /* ---------------------------------------------------------------- surfaces */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
@@ -435,6 +436,7 @@ table.data a.cell-link .name { font-weight: 600; }
 .tk-sym, .tk-req { color: var(--code-symbol); }
 .tk-op { color: var(--accent-strong); }
 .tk-com { color: var(--muted); font-style: italic; }
+.tk-text { color: var(--ink); }
 .tk-ph { color: var(--accent-strong); background: var(--accent-soft); border-radius: 3px; }
 .spec-problems, .spec-outline { list-style: none; margin: 0; padding: 4px 0; max-height: 360px; overflow: auto; }
 .spec-problems button, .spec-outline button {
@@ -490,7 +492,8 @@ table.data a.cell-link .name { font-weight: 600; }
 .se-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .se-row { display: grid; gap: 8px 10px; align-items: center; }
 .se-row > .field-error, .se-row > .se-values { grid-column: 1 / -1; }
-.se-given { grid-template-columns: minmax(0, 1.2fr) 16px minmax(0, 1fr) 28px; }
+.se-given { grid-template-columns: 130px minmax(0, 1fr) 28px; }
+.se-given-value { display: grid; grid-template-columns: minmax(0, 1.2fr) 16px minmax(0, 1fr); gap: 8px; align-items: center; }
 .se-action { grid-template-columns: 22px minmax(0, 1fr) 28px; }
 .se-num { width: 22px; height: 22px; border-radius: 11px; background: var(--neutral-bg); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
 .se-vary { grid-template-columns: minmax(0, 1.2fr) auto auto minmax(0, .8fr) auto minmax(0, .8fr) auto minmax(0, .6fr) 28px; }
@@ -502,12 +505,16 @@ table.data a.cell-link .name { font-weight: 600; }
 .se-assert [hidden] { display: block; visibility: hidden; }
 .se-assert.whole { grid-template-columns: minmax(0, 1fr) 160px; }
 .se-assert.whole [hidden] { display: none; }
-.se-statement [data-kind-part][hidden], .se-vary [hidden] { display: none; }
+.se-statement [data-kind-part][hidden], .se-given [data-kind-part][hidden], .se-vary [hidden] { display: none; }
 .se-if { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); }
 .se-x { border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; width: 28px; height: 28px; border-radius: var(--radius-s); }
 .se-x:hover { background: var(--page); color: var(--danger); }
 .se-cases { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13px; }
 .se-cases th, .se-cases td { padding: 6px 6px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.se-cases tr.se-groups th { font-size: 11px; font-weight: 600; letter-spacing: .06em; padding: 8px; }
+.se-cases tr.se-groups th.in { color: var(--accent-strong); }
+.se-cases tr.se-groups th.out { color: var(--warn); }
+.se-fieldset:disabled .add, .se-fieldset:disabled .se-x { display: none; }
 .se-cases th.in { background: var(--accent-soft); }
 .se-cases th.out { background: var(--warn-bg); }
 .se-cases .sep { width: 4px; padding: 0; background: var(--ink); }
