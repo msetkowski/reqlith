@@ -100,9 +100,9 @@ specification; development agents read exactly the version that was approved, th
 |---|---|
 | ![Requirement](docs/images/element.png) | ![Projects](docs/images/home.png) |
 
-| Non-functional requirements baseline, inherited by every project |
-|---|
-| ![Baseline](docs/images/baseline.png) |
+| Reading a long document: header and navigation stay in place | Non-functional requirements baseline, inherited by every project |
+|---|---|
+| ![Document](docs/images/document.png) | ![Baseline](docs/images/baseline.png) |
 
 ## Architecture
 
