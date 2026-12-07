@@ -36,6 +36,8 @@ class ProjectService(
 
     fun all(): List<Project> = projects.findAllByOrderByUpdatedAtDesc()
 
+    fun byIds(ids: Collection<UUID>): Map<UUID, Project> = projects.findAllById(ids).associateBy { it.id }
+
     /** Creates a draft project; the creator becomes its first owner and everyone else is invited. */
     @Transactional
     fun create(user: CurrentUser, workspaceId: UUID, details: ProjectDetails, invitations: List<Pair<String, MemberRole>> = emptyList()): Project {

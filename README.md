@@ -66,6 +66,9 @@ specification; development agents read exactly the version that was approved, th
   security or usability. Every project shows them as read-only items next to its own NFRs, and the PRD export
   includes them. They are not part of project versions, so changing the baseline never changes a project's state.
   Only users with the application role `ARCHITECT` maintain it (see [Identity provider](#identity-provider)).
+  Project owners and contributors can mark single baseline requirements as not relevant for their project, with
+  an optional reason (e.g. no usability baseline for an API). This is a project setting outside versions too: the
+  document and the PRD then only list them as not relevant.
 - **Whole-project review:** reviewers accept, request changes or reject a frozen candidate, and can suggest
   wording on any element. Authors apply or dismiss suggestions afterwards.
 - **Immutable versions:** approval turns the candidate into `v1`, `v2`, … A database trigger keeps approved

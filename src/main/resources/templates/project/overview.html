@@ -95,20 +95,42 @@
                         <span class="badge danger">Removed</span>
                     </div>
                 </div>
-                <div class="table-wrap" th:if="${!baseline.isEmpty() and !changedOnly and (selectedType == null or selectedType.name() == 'NFR')}"
+                <div class="table-wrap" id="baseline" th:if="${!baseline.isEmpty() and !changedOnly and (selectedType == null or selectedType.name() == 'NFR')}"
                      style="border-top: 1px solid var(--line)">
                     <table class="data" style="min-width: 640px">
                         <caption class="label" style="text-align: left; padding: 12px 16px 0">Baseline non-functional requirements · inherited, read-only</caption>
                         <thead>
-                        <tr><th>ID</th><th>Title</th><th>Category</th><th>State</th><th>Modified</th></tr>
+                        <tr><th>ID</th><th>Title</th><th>Category</th><th>State</th><th>Modified</th><th th:if="${canScopeBaseline}"><span class="sr-only">Relevance</span></th></tr>
                         </thead>
                         <tbody>
-                        <tr th:each="b : ${baseline}">
+                        <tr th:each="b : ${baseline}" th:with="excluded=${notRelevant[b.key]}">
                             <td class="mono muted" th:text="${b.key}">BL-01</td>
-                            <td><a th:href="@{/baseline/{bk}(bk=${b.key})}" style="text-decoration: none; font-weight: 500" th:text="${b.title}">Title</a></td>
+                            <td>
+                                <a th:href="@{/baseline/{bk}(bk=${b.key})}" th:text="${b.title}"
+                                   th:style="${excluded == null} ? 'text-decoration: none; font-weight: 500' : 'text-decoration: line-through; color: var(--subtle)'">Title</a>
+                                <div class="xs muted" th:if="${excluded != null and excluded.reason != null}" th:text="${excluded.reason}">Reason</div>
+                            </td>
                             <td th:text="${b.category.label}">Security</td>
-                            <td><span class="badge info">Baseline</span></td>
+                            <td>
+                                <span class="badge info" th:if="${excluded == null}">Baseline</span>
+                                <span class="badge draft" th:unless="${excluded == null}">Not relevant</span>
+                            </td>
                             <td class="muted" th:text="${@formats.date(b.updatedAt)}">date</td>
+                            <td th:if="${canScopeBaseline}">
+                                <details th:if="${excluded == null}">
+                                    <summary class="btn sm ghost">Not relevant…</summary>
+                                    <form class="stack tight" method="post" style="margin-top: 6px; min-width: 240px"
+                                          th:action="@{/p/{k}/baseline/{bk}/not-relevant(k=${project.key},bk=${b.key})}">
+                                        <input class="input sm" name="reason" maxlength="500" th:id="|reason-${b.key}|"
+                                               aria-label="Reason (optional)" placeholder="Reason (optional), e.g. API only">
+                                        <button class="btn sm" type="submit" th:text="|Mark ${b.key} not relevant|">Mark not relevant</button>
+                                    </form>
+                                </details>
+                                <form th:unless="${excluded == null}" method="post"
+                                      th:action="@{/p/{k}/baseline/{bk}/relevant(k=${project.key},bk=${b.key})}">
+                                    <button class="btn sm ghost" type="submit">Relevant again</button>
+                                </form>
+                            </td>
                         </tr>
                         </tbody>
                     </table>

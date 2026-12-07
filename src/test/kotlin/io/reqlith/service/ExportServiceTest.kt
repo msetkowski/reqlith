@@ -38,7 +38,8 @@ class ExportServiceTest {
     private val properties = ReqlithProperties(idp = ReqlithProperties.Idp("http://idp"))
     private val baseline = mockk<BaselineService> {
         every { all() } returns emptyList()
-        every { fingerprint() } returns "bl"
+        every { notRelevant(any()) } returns emptyMap()
+        every { fingerprint(any()) } returns "bl"
     }
     private val service = ExportService(
         versions, reviews, documents, users, MarkdownRenderer(), templates, pdf, cache,

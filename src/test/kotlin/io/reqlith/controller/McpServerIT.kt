@@ -194,6 +194,19 @@ class McpServerIT(
         assertContains(detail, "AES-256 for all stores")
         assertContains(detail, "/baseline/${security.key}")
         assertTrue(mcp.call("get_requirement", "project" to key, "key" to "BL-9999").isError)
+
+        baseline.markNotRelevant(editor, project, performance.key, "Batch interface only")
+        val prd = mcp.call("get_prd", "project" to key).text()
+        assertFalse(prd.contains("#### ${performance.key}"))
+        assertContains(prd, "- ${performance.key} · Fast pages $marker (Performance) — Batch interface only")
+        val scopedHits = mcp.call("search_requirements", "project" to key, "text" to marker).text()
+        assertContains(scopedHits, security.key)
+        assertFalse(scopedHits.contains(performance.key), "not relevant for this project: $scopedHits")
+        assertContains(mcp.call("search_requirements", "text" to marker).text(), performance.key)
+        assertContains(
+            mcp.call("get_requirement", "project" to key, "key" to performance.key).text(),
+            "\"relevance\":\"Not relevant for $key: Batch interface only\"",
+        )
     }
 
     @Test

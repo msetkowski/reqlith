@@ -66,7 +66,7 @@ object PrdMarkdownWriter {
             appendLine()
             appendLine("_Global non-functional requirements that apply to every project (current baseline, not versioned with the project)._")
             appendLine()
-            input.baseline.forEach { b ->
+            input.baseline.filterNot { it.notRelevant }.forEach { b ->
                 appendLine("#### ${b.key} · ${b.title}")
                 appendLine()
                 appendLine("**Category:** ${b.category}")
@@ -75,6 +75,13 @@ object PrdMarkdownWriter {
                     appendLine(shiftHeadings(it, 3).trim())
                     appendLine()
                 }
+            }
+            val notRelevant = input.baseline.filter { it.notRelevant }
+            if (notRelevant.isNotEmpty()) {
+                appendLine("#### Not relevant for this project")
+                appendLine()
+                notRelevant.forEach { b -> appendLine("- ${b.key} · ${b.title} (${b.category})" + (b.reason?.let { " — $it" } ?: "")) }
+                appendLine()
             }
         }
 

@@ -13,8 +13,15 @@ data class ApprovalRow(val version: String, val status: String, val submitted: S
 /** One review comment or suggestion for the optional appendix. */
 data class ReviewNote(val version: String, val target: String, val author: String, val text: String)
 
-/** A baseline non-functional requirement as printed in the PRD. */
-data class BaselineItem(val key: String, val category: String, val title: String, val body: String?)
+/** A baseline non-functional requirement as printed in the PRD; [notRelevant] when the project marked it so, with an optional [reason]. */
+data class BaselineItem(
+    val key: String,
+    val category: String,
+    val title: String,
+    val body: String?,
+    val notRelevant: Boolean = false,
+    val reason: String? = null,
+)
 
 data class PrdInput(
     val document: ProjectDocument,
@@ -25,6 +32,6 @@ data class PrdInput(
     val contentHash: String?,
     val approvals: List<ApprovalRow>,
     val notes: List<ReviewNote>,
-    /** The current global baseline; it is not versioned with the project. */
+    /** The current global baseline and which items the project marked as not relevant; neither is versioned with the project. */
     val baseline: List<BaselineItem> = emptyList(),
 )

@@ -73,15 +73,51 @@ class BaselineServiceIT(
         reviews.decide(reviewer, projects.get(project.key), Decision.ACCEPT, null)
         val approved = projects.get(project.key)
         assertFalse(versions.hasChangesSinceApproval(approved))
-        val fingerprint = baseline.fingerprint()
+        val fingerprint = baseline.fingerprint(approved)
 
         val added = baseline.create(architect, BaselineCategory.USABILITY, "Works on mobile", "Down to 360 px")
         assertFalse(versions.hasChangesSinceApproval(projects.get(project.key)))
-        assertNotEquals(fingerprint, baseline.fingerprint())
+        assertNotEquals(fingerprint, baseline.fingerprint(approved))
 
         baseline.delete(architect, added)
         val after = projects.get(project.key)
         assertFalse(versions.hasChangesSinceApproval(after))
         assertEquals(approved.updatedAt, after.updatedAt)
+    }
+
+    @Test
+    fun `editors mark baseline requirements as not relevant for their project, in any state`() {
+        val architect = users.create("Ada Archer", architect = true)
+        val owner = users.create("Olive Owens")
+        val reviewer = users.create("Rita Reyes")
+        val project = fixtures.project(owner)
+        val other = fixtures.project(owner)
+        fixtures.addMember(project, reviewer, MemberRole.REVIEWER)
+        val usability = baseline.create(architect, BaselineCategory.USABILITY, "Works on mobile", null)
+        elements.create(owner, project, ElementType.NFR, ElementContent("Audit log", "Every change", null, emptySet(), emptySet()))
+        reviews.submit(owner, project, listOf(reviewer.userId))
+        val inReview = projects.get(project.key)
+        val fingerprint = baseline.fingerprint(inReview)
+
+        baseline.markNotRelevant(owner, inReview, usability.key, "  API only, no user interface ")
+        baseline.markNotRelevant(owner, inReview, usability.key, "ignored, already marked")
+        assertEquals("API only, no user interface", baseline.notRelevant(inReview)[usability.key]?.reason)
+        assertTrue(baseline.notRelevant(other).isEmpty(), "other projects still inherit it")
+        assertNotEquals(fingerprint, baseline.fingerprint(inReview))
+        assertEquals(listOf(project.id), baseline.exclusions(usability.key).map { it.projectId })
+
+        reviews.decide(reviewer, projects.get(project.key), Decision.ACCEPT, null)
+        assertFalse(versions.hasChangesSinceApproval(projects.get(project.key)), "not part of the version")
+        baseline.markRelevant(owner, projects.get(project.key), usability.key)
+        assertTrue(baseline.notRelevant(project).isEmpty())
+        assertFalse(versions.hasChangesSinceApproval(projects.get(project.key)))
+
+        assertFailsWith<AccessDeniedException> { baseline.markNotRelevant(reviewer, project, usability.key, null) }
+        assertFailsWith<ValidationException> { baseline.markNotRelevant(owner, project, usability.key, "x".repeat(501)) }
+
+        baseline.markNotRelevant(owner, project, usability.key, null)
+        assertEquals(null, baseline.notRelevant(project)[usability.key]?.reason)
+        baseline.delete(architect, usability)
+        assertTrue(baseline.notRelevant(project).isEmpty(), "removing the requirement removes the markings")
     }
 }

@@ -48,9 +48,10 @@ class ExportService(
         val name = "${fileName(project, version)}.pdf"
         // A candidate and its approved version share a content hash, so label and status are part of the key.
         // Open candidates are not cached: their status and review record are still changing. The PRD includes the
-        // current NFR baseline, which is not versioned, so its fingerprint is part of the key too.
+        // current NFR baseline and what the project marked as not relevant, neither versioned, so their fingerprint is
+        // part of the key too.
         val cacheKey = version?.takeIf { it.status != VersionStatus.IN_REVIEW }
-            ?.let { "${options.key}|${it.label}|${it.status}|${baseline.fingerprint()}" }
+            ?.let { "${options.key}|${it.label}|${it.status}|${baseline.fingerprint(project)}" }
         cacheKey?.let { key ->
             cache.get(version.contentHash, "pdf", key)?.let {
                 logger.info { "PRD exported project=${project.key} version=${version.label} format=pdf" }
@@ -102,7 +103,9 @@ class ExportService(
                     listOfNotNull(s.commentMd, s.proposedMd?.let { "Suggested wording: $it" }).joinToString(" — ") + " [${s.status.name.lowercase()}]",
                 )
             } + comments.map { (v, c) -> ReviewNote(v.label, c.elementKey?.let(::target) ?: "General", name(c.authorId), c.bodyMd) },
-            baseline = baseline.all().map { BaselineItem(it.key, it.category.label, it.title, it.bodyMd) },
+            baseline = baseline.notRelevant(project).let { excluded ->
+                baseline.all().map { BaselineItem(it.key, it.category.label, it.title, it.bodyMd, it.key in excluded, excluded[it.key]?.reason) }
+            },
         )
     }
 

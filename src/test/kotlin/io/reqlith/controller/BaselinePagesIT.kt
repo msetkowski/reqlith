@@ -5,6 +5,7 @@ import io.reqlith.model.dto.ReqlithOidcUser
 import io.reqlith.model.entity.BaselineCategory
 import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.LinkKind
+import io.reqlith.model.entity.MemberRole
 import io.reqlith.model.entity.TraceLink
 import io.reqlith.service.BaselineService
 import io.reqlith.service.ElementService
@@ -159,6 +160,62 @@ class BaselinePagesIT(
         }
         mvc.get("/p/${project.key}/draft/prd.md") { with(login(owner)) }.andExpect {
             content { string(containsString("#### ${requirement.key} · ${requirement.title}")) }
+        }
+    }
+
+    @Test
+    fun `project editors mark baseline requirements as not relevant for their project`() {
+        val architect = users.create("Ada Archer", architect = true)
+        val owner = users.create("Olive Owens")
+        val reviewer = users.create("Rita Reyes")
+        val project = fixtures.project(owner)
+        fixtures.addMember(project, reviewer, MemberRole.REVIEWER)
+        val suffix = UUID.randomUUID().toString().take(6)
+        val usability = baseline.create(architect, BaselineCategory.USABILITY, "Works on mobile $suffix", "Down to 360 px wide $suffix")
+
+        mvc.get("/p/${project.key}/draft?type=NFR") { with(login(owner)) }.andExpect {
+            content { string(containsString("/p/${project.key}/baseline/${usability.key}/not-relevant")) }
+        }
+        mvc.get("/p/${project.key}/draft?type=NFR") { with(login(reviewer)) }.andExpect {
+            content { string(not(containsString("/baseline/${usability.key}/not-relevant"))) }
+        }
+        mvc.post("/p/${project.key}/baseline/${usability.key}/not-relevant") {
+            with(login(reviewer))
+            with(csrf())
+        }.andExpect { status { isForbidden() } }
+
+        mvc.post("/p/${project.key}/baseline/${usability.key}/not-relevant") {
+            with(login(owner))
+            with(csrf())
+            param("reason", "API only, no user interface")
+        }.andExpect { redirectedUrl("/p/${project.key}/draft?type=NFR#baseline") }
+
+        mvc.get("/p/${project.key}/draft?type=NFR") { with(login(owner)) }.andExpect {
+            content { string(containsString("Not relevant</span>")) }
+            content { string(containsString("API only, no user interface")) }
+            content { string(containsString("/p/${project.key}/baseline/${usability.key}/relevant")) }
+        }
+        mvc.get("/p/${project.key}/draft/document") { with(login(owner)) }.andExpect {
+            content { string(containsString("Not relevant for this project")) }
+            content { string(containsString(usability.title)) }
+            content { string(not(containsString("Down to 360 px wide $suffix"))) }
+        }
+        mvc.get("/p/${project.key}/draft/prd.md") { with(login(owner)) }.andExpect {
+            content { string(containsString("- ${usability.key} · ${usability.title} (Usability) — API only, no user interface")) }
+            content { string(not(containsString("#### ${usability.key}"))) }
+        }
+        mvc.get("/baseline/${usability.key}") { with(login(reviewer)) }.andExpect {
+            content { string(containsString("Not relevant in")) }
+            content { string(containsString(project.key)) }
+        }
+
+        mvc.post("/p/${project.key}/baseline/${usability.key}/relevant") {
+            with(login(owner))
+            with(csrf())
+        }.andExpect { status { is3xxRedirection() } }
+        mvc.get("/p/${project.key}/draft/document") { with(login(owner)) }.andExpect {
+            content { string(containsString("Down to 360 px wide $suffix")) }
+            content { string(not(containsString("Not relevant for this project"))) }
         }
     }
 }
