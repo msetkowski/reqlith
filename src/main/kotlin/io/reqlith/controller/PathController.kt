@@ -1,8 +1,10 @@
 package io.reqlith.controller
 
+import io.reqlith.exception.ConcurrentEditException
 import io.reqlith.exception.ValidationException
 import io.reqlith.model.dto.CurrentUser
 import io.reqlith.model.dto.PathStepForm
+import io.reqlith.model.dto.PathTargetForm
 import io.reqlith.model.entity.Project
 import io.reqlith.service.PathPlan
 import io.reqlith.service.PathService
@@ -179,7 +181,35 @@ class PathController(
     fun target(@AuthenticationPrincipal user: CurrentUser, @PathVariable key: String, model: Model): String {
         val project = projects.get(key)
         populate(model, project, user, "path-target")
+        val plan = model.getAttribute("plan") as? PathPlan
+        if (plan != null && !model.containsAttribute("targetForm")) model.addAttribute("targetForm", PathTargetForm.of(plan))
         return "path/target"
+    }
+
+    @PostMapping("/p/{key}/path/target")
+    fun saveTargets(
+        @AuthenticationPrincipal user: CurrentUser,
+        @PathVariable key: String,
+        form: PathTargetForm,
+        model: Model,
+        redirect: RedirectAttributes,
+    ): String {
+        val project = projects.get(key)
+        return try {
+            paths.updateTargets(user, project, form.rowVersion, form.values())
+            redirect.addFlashAttribute("saved", "Target state saved")
+            "redirect:/p/$key/path/target"
+        } catch (e: RuntimeException) {
+            if (e !is ValidationException && e !is ConcurrentEditException) throw e
+            // Keep what was entered. After a concurrent change the form is rebuilt on the current map (its version and
+            // steps) with the entries of the steps still there, so saving again keeps them.
+            model.addAttribute("targetError", e.message)
+            model.addAttribute("targetStale", e is ConcurrentEditException)
+            populate(model, project, user, "path-target")
+            val plan = model.getAttribute("plan") as? PathPlan
+            model.addAttribute("targetForm", if (e is ConcurrentEditException && plan != null) PathTargetForm.of(plan).keeping(form) else form)
+            "path/target"
+        }
     }
 
     @PostMapping("/p/{key}/path")

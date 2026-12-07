@@ -1,6 +1,7 @@
 package io.reqlith.service
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.reqlith.exception.ConcurrentEditException
 import io.reqlith.exception.NotFoundException
 import io.reqlith.exception.ValidationException
 import io.reqlith.model.dto.CurrentUser
@@ -23,6 +24,9 @@ import java.time.Instant
 import java.util.UUID
 
 private val logger = KotlinLogging.logger {}
+
+/** Target estimates of one step; null days mean the step stays as it is today. */
+data class TargetValues(val stepId: UUID, val workDays: BigDecimal?, val waitDays: BigDecimal?, val change: String?)
 
 /** What a step says, as entered (see [PathStep]). */
 data class StepValues(
@@ -233,6 +237,37 @@ class PathService(
         plan.lanes.filter { it.id != id }.forEachIndexed { i, l -> l.position = i }
         touch(map, user)
         logger.info { "Path team removed project=${project.key} team=${lane.name}" }
+    }
+
+    /**
+     * Saves the target estimates of the listed steps; null days mean "as today". [rowVersion] is the map's version the
+     * form was built from: a map changed in the meantime is rejected rather than overwritten.
+     */
+    @Transactional
+    fun updateTargets(user: CurrentUser, project: Project, rowVersion: Int, targets: List<TargetValues>) {
+        val (map, plan) = editable(user, project)
+        if (map.rowVersion != rowVersion) throw ConcurrentEditException("The path map")
+        val changed = targets.map { target ->
+            val step = plan.step(target.stepId)?.step ?: throw NotFoundException("Step not found in ${project.key}")
+            fun days(value: BigDecimal?, field: String, label: String): BigDecimal? {
+                if (value == null) return null
+                if (value.signum() < 0 ||
+                    value > MAX_DAYS
+                ) {
+                    throw ValidationException(field, "$label of ${step.title} is between 0 and ${PathPlan.days(MAX_DAYS)} days")
+                }
+                return value.setScale(1, java.math.RoundingMode.HALF_UP)
+            }
+            val change = target.change?.trim()?.ifEmpty { null }
+            if ((change?.length ?: 0) > 500) throw ValidationException("change", "Keep \"what changes\" of ${step.title} under 500 characters")
+            step.targetWorkDays = days(target.workDays, "workDays", "Target work")
+            step.targetWaitDays = days(target.waitDays, "waitDays", "Target wait")
+            step.targetChange = change
+            step
+        }
+        steps.saveAll(changed)
+        touch(map, user)
+        logger.info { "Path targets saved project=${project.key} steps=${changed.size}" }
     }
 
     private fun editable(user: CurrentUser, project: Project): Pair<PathMap, PathPlan> {

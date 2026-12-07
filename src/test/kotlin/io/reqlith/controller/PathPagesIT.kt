@@ -125,7 +125,7 @@ class PathPagesIT(
         }
         mvc.get("$base/target") { with(login(owner)) }.andExpect {
             status { isOk() }
-            content { string(containsString("8 → 8")) }
+            content { string(containsString("""8 → <span data-live="lead">8</span>""")) }
             content { string(containsString("Tests generated from criteria")) }
             content { string(containsString("· parallel with 1A")) }
         }
@@ -196,5 +196,70 @@ class PathPagesIT(
             with(csrf())
         }.andExpect { redirectedUrl(base) }
         assertEquals(emptyList(), paths.plan(project)!!.steps)
+    }
+
+    @Test
+    fun `targets are edited on the target state page`() {
+        val owner = users.create("Olive Owens")
+        val reviewer = users.create("Rita Reyes")
+        val project = fixtures.project(owner)
+        fixtures.addMember(project, reviewer, MemberRole.REVIEWER)
+        paths.create(owner, project)
+        val plan = paths.plan(project)!!
+        val step = paths.addStep(
+            owner,
+            project,
+            StepValues(plan.columns.first().id, plan.lanes.first().id, "Security review", false, BigDecimal(5), BigDecimal(15)),
+        )
+        val base = "/p/${project.key}/path/target"
+        val version = paths.map(project)!!.rowVersion
+
+        mvc.get(base) { with(login(owner)) }.andExpect {
+            content { string(containsString("""name="targets[0].work"""")) }
+            content { string(containsString("Save targets")) }
+        }
+        mvc.get(base) { with(login(reviewer)) }.andExpect {
+            content { string(not(containsString("targets[0].work"))) }
+        }
+
+        mvc.post(base) {
+            with(login(owner))
+            with(csrf())
+            param("rowVersion", version.toString())
+            param("targets[0].stepId", step.id.toString())
+            param("targets[0].work", "2")
+            param("targets[0].wait", "soon")
+            param("targets[0].change", "SAST/DAST scans in pipeline")
+        }.andExpect {
+            status { isOk() }
+            content { string(containsString("Target wait: enter days as a number")) }
+            content { string(containsString("""value="soon"""")) }
+        }
+
+        mvc.post(base) {
+            with(login(owner))
+            with(csrf())
+            param("rowVersion", version.toString())
+            param("targets[0].stepId", step.id.toString())
+            param("targets[0].work", "2")
+            param("targets[0].wait", "4")
+            param("targets[0].change", "SAST/DAST scans in pipeline")
+        }.andExpect { redirectedUrl(base) }
+        val saved = paths.plan(project)!!.step(step.id)!!
+        assertEquals(BigDecimal("-14.0"), saved.delta)
+
+        // The same (now stale) form again: rejected, entries kept, and saving the returned form goes through.
+        mvc.post(base) {
+            with(login(owner))
+            with(csrf())
+            param("rowVersion", version.toString())
+            param("targets[0].stepId", step.id.toString())
+            param("targets[0].work", "1")
+        }.andExpect {
+            status { isOk() }
+            content { string(containsString("changed by someone else")) }
+            content { string(containsString("""name="targets[0].work" value="1"""")) }
+            content { string(containsString("""name="rowVersion" value="${paths.map(project)!!.rowVersion}"""")) }
+        }
     }
 }

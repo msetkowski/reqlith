@@ -578,6 +578,14 @@ a.path-step:hover { border-color: var(--accent); }
 .path-part form.row, form.path-part { flex-wrap: nowrap; }
 .path-part .input { min-width: 0; width: auto; flex: 1 1 0; }
 .path-part .input[name="note"] { flex-grow: 1.4; }
+/* Positioned, so the visually hidden header label stays inside the scrolling table instead of widening the page. */
+[data-path-target] .table-wrap { position: relative; }
+table.data.path-targets td { vertical-align: middle; }
+.path-target-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px 0; }
+.path-targets .path-days { width: 64px; text-align: right; font-family: inherit; }
+.path-targets .path-change { min-width: 240px; width: 100%; }
+.path-targets td:has(.path-days) { white-space: nowrap; }
+.path-targets input[aria-invalid="true"] { border-color: var(--danger); }
 @media (max-width: 640px) {
   .path-part { flex-wrap: wrap; }
   .path-part form.row { flex: 1 1 100%; flex-wrap: wrap; }

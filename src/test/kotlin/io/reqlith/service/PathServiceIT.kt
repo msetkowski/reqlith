@@ -134,5 +134,48 @@ class PathServiceIT(@Autowired private val paths: PathService, @Autowired privat
         assertFailsWith<AccessDeniedException> { paths.addStep(reviewer, project, values(plan, "Review", "Product", "x")) }
         assertFailsWith<AccessDeniedException> { paths.deleteStep(reviewer, project, step.id) }
         assertFailsWith<AccessDeniedException> { paths.addColumn(reviewer, project, "x", null) }
+        assertFailsWith<AccessDeniedException> {
+            paths.updateTargets(reviewer, project, paths.map(project)!!.rowVersion, listOf(TargetValues(step.id, null, null, null)))
+        }
+    }
+
+    @Test
+    fun `targets are saved together, empty means as today, a stale form is rejected`() {
+        val (owner, project, plan) = setup()
+        val head = paths.addStep(owner, project, values(plan, "Develop", "Development", "Build", work = 20, wait = 0))
+        val side = paths.addStep(owner, project, values(plan, "Develop", "QA", "Test automation", work = 6, wait = 1, parallelWith = head.id))
+        val sit = paths.addStep(owner, project, values(plan, "Test & harden", "QA", "SIT", work = 8, wait = 12))
+        val version = paths.map(project)!!.rowVersion
+
+        paths.updateTargets(
+            owner,
+            project,
+            version,
+            listOf(
+                TargetValues(head.id, BigDecimal(4), null, " "),
+                TargetValues(side.id, null, null, "Pairing with squads"),
+                TargetValues(sit.id, BigDecimal(3), BigDecimal("2.04"), " Integration tests in squad pipelines "),
+            ),
+        )
+        val after = paths.plan(project)!!
+        val s = after.step(sit.id)!!.step
+        assertEquals(
+            Triple(BigDecimal("3.0"), BigDecimal("2.0"), "Integration tests in squad pipelines"),
+            Triple(s.targetWorkDays, s.targetWaitDays, s.targetChange),
+        )
+        assertNull(after.step(head.id)!!.step.targetChange)
+        // Build drops to 4 + 0, so the parallel test automation (6 + 1) is now the longest of the group.
+        assertEquals(BigDecimal("12.0"), after.target.lead)
+        assertEquals(BigDecimal("40.0"), after.current.lead)
+
+        assertFailsWith<io.reqlith.exception.ConcurrentEditException> {
+            paths.updateTargets(owner, project, version, listOf(TargetValues(sit.id, null, null, null)))
+        }
+        val fresh = paths.map(project)!!.rowVersion
+        assertFailsWith<ValidationException> { paths.updateTargets(owner, project, fresh, listOf(TargetValues(sit.id, BigDecimal(-1), null, null))) }
+        assertFailsWith<ValidationException> { paths.updateTargets(owner, project, fresh, listOf(TargetValues(sit.id, null, null, "x".repeat(501)))) }
+
+        paths.updateTargets(owner, project, fresh, listOf(TargetValues(sit.id, null, null, null)))
+        assertEquals(BigDecimal("27.0"), paths.plan(project)!!.target.lead, "a reset step counts as today again")
     }
 }
