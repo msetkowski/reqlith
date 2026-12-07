@@ -12,6 +12,7 @@ import io.reqlith.service.ExportService
 import io.reqlith.service.ExternalLinkService
 import io.reqlith.service.ProjectDocumentService
 import io.reqlith.service.ProjectService
+import io.reqlith.service.VerificationService
 import io.reqlith.service.VersionService
 import org.springframework.http.ContentDisposition
 import org.springframework.http.HttpHeaders
@@ -36,6 +37,7 @@ class ExportController(
     private val links: ExternalLinkService,
     private val documents: ProjectDocumentService,
     private val accessLog: McpAccessLog,
+    private val verification: VerificationService,
     private val support: ProjectViewSupport,
 ) {
     @GetMapping("/p/{key}/export")
@@ -61,6 +63,8 @@ class ExportController(
                 latest?.let { support.absolute("/p/$key/v/${it.slug}#${e.key}") } ?: support.absolute("/p/$key/e/${e.key}")
             },
         )
+        model.addAttribute("verificationUrl", support.absolute("/p/$key/verification"))
+        model.addAttribute("specUrlExample", verification.all(project).firstOrNull()?.let { support.absolute("/p/$key/verification/${it.key}") })
         return "export/export"
     }
 

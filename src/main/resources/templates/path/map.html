@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Path map · ${project.title}|">Path map</title>
+    <script th:src="@{/js/path.js}" defer></script>
+</head>
+<body>
+<!--/*
+  Path to production, current state. Model: canEditPath; with a map also plan (PathPlan), approvedVersions,
+  linkedVersion (ProjectVersion or null), newerVersion (a later approved version, or null), linkedRequirements,
+  editStructure (show the phases and teams panel), optional stepForm (PathStepForm in the editor), stepNumber,
+  parallelCandidates, stepCounts (phase or team id to its number of steps), stepError, saved and structureError (flash).
+*/-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <th:block th:replace="~{fragments/project :: crumbs('Path map')}"></th:block>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <span class="key" th:text="|${project.key} · Path to production|">KEY</span>
+                <h1 class="h-sm">Path map · current state</h1>
+                <p class="summary">How work gets from requirements to production today: phases, teams and the time each step takes.
+                    For planning and estimation; not part of the PRD.</p>
+            </div>
+            <div class="row" th:if="${plan != null}"><a class="btn sm" th:href="@{/p/{k}/path/target(k=${project.key})}">Compare with target</a></div>
+        </section>
+
+        <section class="card" th:if="${plan == null}">
+            <div class="empty">
+                <p>No path map yet.</p>
+                <p class="small" th:unless="${canEditPath}">Owners and contributors of this project can create one.</p>
+                <form th:if="${canEditPath}" method="post" th:action="@{/p/{k}/path(k=${project.key})}" style="margin-top: 12px">
+                    <button class="btn primary" type="submit">Create path map</button>
+                    <p class="xs muted" style="margin-top: 8px">Starts with five phases (requirements processing to release) and seven teams; you can change both.</p>
+                </form>
+            </div>
+        </section>
+
+        <th:block th:if="${plan != null}" th:with="current=${plan.current}">
+            <section class="kpis" aria-label="Key figures">
+                <div class="card kpi">
+                    <span class="label">Release lead time</span>
+                    <span class="kpi-value"><th:block th:text="${@pathFormat.days(current.lead)}">139</th:block> <small>days</small></span>
+                    <span class="xs muted">Requirements to production</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Work time</span>
+                    <span class="kpi-value"><th:block th:text="${@pathFormat.days(current.work)}">63</th:block> <small>days</small></span>
+                    <span class="xs muted">Sum of step work</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Wait time</span>
+                    <span class="kpi-value warn-text"><th:block th:text="${@pathFormat.days(current.wait)}">76</th:block> <small>days</small></span>
+                    <span class="xs muted">Queues and handoffs</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Flow efficiency</span>
+                    <span class="kpi-value" th:text="${current.efficiency != null} ? |${current.efficiency}%| : '—'">45%</span>
+                    <span class="xs muted">Work ÷ lead time</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Automated steps</span>
+                    <span class="kpi-value"><th:block th:text="${current.automated}">2</th:block> <small th:text="|of ${current.mainSteps}|">of 10</small></span>
+                    <span class="xs muted" th:text="${current.bottlenecks == 1} ? '1 flagged bottleneck' : |${current.bottlenecks} flagged bottlenecks|">3 flagged bottlenecks</span>
+                </div>
+            </section>
+
+            <section class="card path-source" aria-label="Requirements">
+                <div class="path-source-body">
+                    <div class="stack tight" style="flex: 1 1 360px">
+                        <span class="label">Requirements · basis of this path</span>
+                        <th:block th:if="${linkedVersion != null}">
+                            <a class="path-version" th:href="@{/p/{k}/v/{s}(k=${project.key},s=${linkedVersion.slug})}"
+                               th:text="|${project.title} · ${linkedVersion.label}|">Project · v1</a>
+                            <span class="small muted"
+                                  th:text="|Approved ${@formats.date(linkedVersion.closedAt)} · ${linkedRequirements} requirements|">Approved</span>
+                        </th:block>
+                        <p class="small" th:if="${linkedVersion == null and approvedVersions.isEmpty()}">
+                            No approved version yet: this path has no approved basis. It can be drafted now and linked once the requirements are approved.</p>
+                        <p class="small" th:if="${linkedVersion == null and !approvedVersions.isEmpty()}">Not linked to an approved version yet.</p>
+                    </div>
+                    <div class="stack tight">
+                        <div class="banner warn" th:if="${newerVersion != null and linkedVersion != null}" role="status"
+                             th:text="|${newerVersion.label} was approved since this path was based on ${linkedVersion.label}.|">Newer</div>
+                        <form class="row" th:if="${canEditPath and !approvedVersions.isEmpty()}" method="post"
+                              th:action="@{/p/{k}/path/version(k=${project.key})}" style="gap: 8px">
+                            <label class="sr-only" for="path-version">Approved version</label>
+                            <select class="select sm" id="path-version" name="version" style="width: auto">
+                                <option th:each="v : ${approvedVersions}" th:value="${v.versionNo}" th:text="${v.label}"
+                                        th:selected="${linkedVersion != null and v.versionNo == linkedVersion.versionNo}">v1</option>
+                            </select>
+                            <button class="btn sm" type="submit" th:text="${linkedVersion == null} ? 'Link version' : 'Change version'">Link</button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
+
+            <!--/* Phases and teams */-->
+            <section class="card" id="structure" th:if="${canEditPath and editStructure}" aria-label="Phases and teams">
+                <div class="card-head"><h2 class="h-sm">Phases and teams</h2>
+                    <a class="btn sm" th:href="@{/p/{k}/path(k=${project.key})}">Done</a></div>
+                <div class="banner danger" th:if="${structureError}" th:text="${structureError}" role="alert" style="margin: 12px 16px 0">Error</div>
+                <div class="path-structure">
+                    <div th:replace="~{:: parts('columns', 'Phases (columns)', ${plan.columns}, 'Note, e.g. sequential')}"></div>
+                    <div th:replace="~{:: parts('lanes', 'Teams (lanes)', ${plan.lanes}, 'Who, e.g. central test team')}"></div>
+                </div>
+            </section>
+
+            <!--/* Step editor */-->
+            <section class="card" id="step-editor" th:if="${stepForm != null}" aria-label="Step">
+                <div class="card-head">
+                    <h2 class="h-sm" th:text="${stepForm.id == null} ? 'New step' : |Step ${stepNumber} · ${stepForm.title}|">Step</h2>
+                    <a class="btn sm ghost" th:href="@{/p/{k}/path(k=${project.key})}" aria-label="Close">×</a>
+                </div>
+                <div class="banner danger" th:if="${stepError}" th:text="${stepError}" role="alert" style="margin: 12px 16px 0">Error</div>
+                <form class="path-editor" method="post" data-guard
+                      th:action="${stepForm.id == null} ? @{/p/{k}/path/steps(k=${project.key})} : @{/p/{k}/path/steps/{id}(k=${project.key},id=${stepForm.id})}">
+                    <fieldset class="se-fieldset" th:disabled="${!canEditPath}">
+                        <div class="field wide">
+                            <label for="step-title">Title</label>
+                            <input class="input" id="step-title" name="title" th:value="${stepForm.title}" maxlength="200" required placeholder="e.g. Integration test (SIT)">
+                        </div>
+                        <div class="field">
+                            <label for="step-lane">Team</label>
+                            <select class="select" id="step-lane" name="laneId">
+                                <option th:each="l : ${plan.lanes}" th:value="${l.id}" th:text="${l.name}" th:selected="${l.id == stepForm.laneId}">QA</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="step-column">Phase</label>
+                            <select class="select" id="step-column" name="columnId">
+                                <option th:each="c : ${plan.columns}" th:value="${c.id}" th:text="${c.name}" th:selected="${c.id == stepForm.columnId}">Review</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="step-work">Work time (days)</label>
+                            <input class="input" id="step-work" name="workDays" th:value="${stepForm.workDays}" inputmode="decimal" placeholder="0">
+                        </div>
+                        <div class="field">
+                            <label for="step-wait">Wait before the step (days)</label>
+                            <input class="input" id="step-wait" name="waitDays" th:value="${stepForm.waitDays}" inputmode="decimal" placeholder="0">
+                        </div>
+                        <fieldset class="field path-trigger">
+                            <legend>Trigger</legend>
+                            <div class="row" role="radiogroup" style="gap: 4px">
+                                <label class="pill"><input type="radio" name="automated" value="false" th:checked="${!stepForm.automated}"> Manual</label>
+                                <label class="pill"><input type="radio" name="automated" value="true" th:checked="${stepForm.automated}"> Automated</label>
+                            </div>
+                        </fieldset>
+                        <div class="field">
+                            <label for="step-environment">Environment</label>
+                            <input class="input" id="step-environment" name="environment" th:value="${stepForm.environment}" maxlength="120" placeholder="e.g. SIT (shared)">
+                        </div>
+                        <div class="field">
+                            <label for="step-parallel">Parallel with</label>
+                            <select class="select" id="step-parallel" name="parallelWith" th:disabled="${parallelCandidates.isEmpty() and stepForm.parallelWith == null}">
+                                <option value="">— runs on its own —</option>
+                                <option th:each="h : ${parallelCandidates}" th:value="${h.step.id}" th:text="|${h.number} · ${h.step.title}|"
+                                        th:selected="${h.step.id == stepForm.parallelWith}">1A · Requirements analysis</option>
+                            </select>
+                            <span class="xs muted" th:if="${parallelCandidates.isEmpty() and stepForm.id != null}">Other steps run parallel to this one.</span>
+                        </div>
+                        <div class="field wide">
+                            <label for="step-reason">Why is there a wait?</label>
+                            <textarea class="textarea" id="step-reason" name="waitReason" rows="2" maxlength="1000" th:text="${stepForm.waitReason}"
+                                      placeholder="e.g. queued for the shared test environment"></textarea>
+                        </div>
+                        <label class="row small wide"><input type="checkbox" name="bottleneck" value="true" th:checked="${stepForm.bottleneck}"> Flag as bottleneck</label>
+                        <div class="row wide">
+                            <button class="btn primary" type="submit" th:if="${canEditPath}" th:text="${stepForm.id == null} ? 'Add step' : 'Save step'">Save step</button>
+                            <a class="btn" th:href="@{/p/{k}/path(k=${project.key})}">Close</a>
+                            <button class="btn sm danger" type="submit" form="step-delete" style="margin-left: auto"
+                                    th:if="${canEditPath and stepForm.id != null}">Delete step</button>
+                        </div>
+                    </fieldset>
+                </form>
+                <th:block th:if="${canEditPath and stepForm.id != null}">
+                    <form id="step-delete" method="post" th:action="@{/p/{k}/path/steps/{id}/delete(k=${project.key},id=${stepForm.id})}"
+                          onsubmit="return confirm('Delete this step? Steps running parallel to it then run on their own.')"></form>
+                </th:block>
+            </section>
+
+            <section class="card" aria-label="Path map">
+                <div class="card-head">
+                    <h2>Path map</h2>
+                    <div class="row small muted path-legend" style="gap: 14px">
+                        <span><span class="swatch auto"></span> Automated</span>
+                        <span><span class="swatch manual"></span> Manual</span>
+                        <span><span class="swatch bottleneck"></span> Bottleneck</span>
+                        <th:block th:if="${canEditPath}">
+                            <a class="btn sm" th:href="@{/p/{k}/path(k=${project.key},structure=true)} + '#structure'">Phases and teams</a>
+                            <a class="btn sm" th:href="@{/p/{k}/path(k=${project.key},add='')} + '#step-editor'">+ Add step</a>
+                        </th:block>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <div class="path-board" th:style="|grid-template-columns: 180px repeat(${plan.columns.size()}, minmax(150px, 1fr))|">
+                        <div class="path-corner"></div>
+                        <div class="path-column" th:each="c : ${plan.columns}">
+                            <span th:text="${c.name}">Review</span>
+                            <span class="path-note" th:if="${c.note != null}" th:text="${c.note}">Sequential</span>
+                        </div>
+                        <th:block th:each="l : ${plan.lanes}">
+                            <div class="path-lane">
+                                <strong th:text="${l.name}">Product</strong>
+                                <span class="xs muted" th:if="${l.description != null}" th:text="${l.description}">PO, analysts</span>
+                            </div>
+                            <div class="path-cell" th:each="c : ${plan.columns}">
+                                <a class="path-step" th:each="p : ${plan.cell(l.id, c.id)}"
+                                   th:href="@{/p/{k}/path(k=${project.key},step=${p.step.id})} + '#step-editor'"
+                                   th:classappend="${(p.step.automated ? 'auto' : 'manual') + (p.step.bottleneck ? ' bottleneck' : '') + (p.isParallel ? ' parallel' : '')
+                                        + (stepForm != null and stepForm.id == p.step.id ? ' selected' : '')}">
+                                    <div class="path-step-head">
+                                        <span th:text="|Step ${p.number}|">Step 1A</span>
+                                        <span th:text="${p.step.automated} ? 'Auto' : 'Manual'">Manual</span>
+                                    </div>
+                                    <strong th:text="${p.step.title}">Requirements analysis</strong>
+                                    <span class="xs muted" th:text="|Work ${@pathFormat.days(p.step.workDays)}d · Wait ${@pathFormat.days(p.step.waitDays)}d|">Work 5d · Wait 7d</span>
+                                    <span class="path-tag" th:if="${p.isParallel}" th:text="|Parallel with ${p.partOf}|">Parallel with 1A</span>
+                                    <span class="path-tag bad" th:if="${p.step.bottleneck}">Bottleneck</span>
+                                </a>
+                                <a class="path-add" th:if="${canEditPath}" th:href="@{/p/{k}/path(k=${project.key},add=${l.id + ':' + c.id})} + '#step-editor'"
+                                   th:attr="aria-label=|Add a step for ${l.name} in ${c.name}|">+</a>
+                            </div>
+                        </th:block>
+                    </div>
+                </div>
+                <div class="empty small" th:if="${plan.steps.isEmpty()}">No steps yet.</div>
+            </section>
+
+            <div class="split" th:unless="${plan.steps.isEmpty()}">
+                <section class="main card" aria-label="Timeline">
+                    <div class="card-head"><h2 class="h-sm">Timeline · wait and work per step, in days</h2></div>
+                    <div class="card-body path-timeline">
+                        <div class="path-time" th:each="p : ${plan.timeline}">
+                            <span class="mono xs muted" th:text="${p.number}">1A</span>
+                            <span class="small path-time-title" th:text="${p.step.title}">Requirements analysis</span>
+                            <span class="path-bars">
+                                <span class="bar wait" th:style="|width: ${@pathFormat.pct(p.step.waitDays, plan.current.lead)}%|"></span><span class="bar work"
+                                      th:style="|width: ${@pathFormat.pct(p.step.workDays, plan.current.lead)}%|"></span>
+                            </span>
+                            <span class="xs muted mono" th:text="|${@pathFormat.days(p.step.waitDays)} + ${@pathFormat.days(p.step.workDays)}|">7 + 5</span>
+                        </div>
+                        <div class="row xs muted" style="gap: 14px; margin-top: 8px">
+                            <span><span class="swatch wait"></span> Wait</span><span><span class="swatch work"></span> Work</span>
+                        </div>
+                    </div>
+                </section>
+                <aside class="side">
+                    <section class="card" th:with="waits=${plan.largestWaits(5)}">
+                        <div class="card-head"><h2 class="h-sm">Where the time goes</h2></div>
+                        <div class="card-body stack tight">
+                            <p class="small muted" th:if="${waits.second != null}"
+                               th:text="|Largest waits on the path, in days. These ${waits.first.size()} steps hold ${waits.second}% of all waiting.|">Largest waits</p>
+                            <p class="small muted" th:if="${waits.second == null}">No waiting on the path.</p>
+                            <div class="path-wait" th:each="p : ${waits.first}">
+                                <div class="row" style="justify-content: space-between">
+                                    <span class="small" th:text="${p.step.title}">Security review</span>
+                                    <strong class="small" th:text="${@pathFormat.days(p.step.waitDays)}">15</strong>
+                                </div>
+                                <span class="path-bars"><span class="bar wait" th:style="|width: ${@pathFormat.pct(p.step.waitDays, plan.maxWait)}%|"></span></span>
+                            </div>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+        </th:block>
+    </main>
+</div>
+<!--/* Phases or teams: rename, note, move, remove, add. kind: columns or lanes. */-->
+<div class="path-parts" th:fragment="parts(kind, title, items, hint)">
+    <h3 class="label" th:text="${title}">Phases</h3>
+    <div class="path-part" th:each="item, i : ${items}" th:with="count=${stepCounts[item.id] ?: 0}">
+        <form class="row" method="post" th:action="@{/p/{k}/path/{kind}/{id}(k=${project.key},kind=${kind},id=${item.id})}" style="gap: 6px; flex: 1">
+            <input class="input sm" name="name" th:value="${item.name}" required maxlength="120" aria-label="Name">
+            <input class="input sm" name="note" th:value="${kind == 'columns' ? item.note : item.description}" maxlength="200" th:placeholder="${hint}" aria-label="Note">
+            <button class="btn sm" type="submit">Save</button>
+        </form>
+        <form method="post" th:action="@{/p/{k}/path/{kind}/{id}/move(k=${project.key},kind=${kind},id=${item.id},up=true)}">
+            <button class="btn sm ghost" type="submit" th:disabled="${i.first}" aria-label="Move up">↑</button></form>
+        <form method="post" th:action="@{/p/{k}/path/{kind}/{id}/move(k=${project.key},kind=${kind},id=${item.id},up=false)}">
+            <button class="btn sm ghost" type="submit" th:disabled="${i.last}" aria-label="Move down">↓</button></form>
+        <form method="post" th:action="@{/p/{k}/path/{kind}/{id}/delete(k=${project.key},kind=${kind},id=${item.id})}"
+              th:attr="data-confirm=${count == 0} ? |Remove ${item.name}?| : |Remove ${item.name} and its ${count} step${count == 1 ? '' : 's'}?|"
+              onsubmit="return confirm(this.dataset.confirm)">
+            <button class="se-x" type="submit" th:attr="aria-label=|Remove ${item.name}|">×</button></form>
+    </div>
+    <form class="row path-part" method="post" th:action="@{/p/{k}/path/{kind}(k=${project.key},kind=${kind})}" style="gap: 6px">
+        <input class="input sm" name="name" required maxlength="120" th:placeholder="${kind == 'columns'} ? 'New phase' : 'New team'" aria-label="Name">
+        <input class="input sm" name="note" maxlength="200" th:placeholder="${hint}" aria-label="Note">
+        <button class="btn sm" type="submit">Add</button>
+    </form>
+</div>
+</body>
+</html>

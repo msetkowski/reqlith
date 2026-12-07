@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Target state · ${project.title}|">Target state</title>
+    <script th:src="@{/js/path.js}" defer></script>
+</head>
+<body>
+<!--/*
+  Path to production, target against current state. Model: canEditPath; with a map also plan (PathPlan) and targetForm
+  (PathTargetForm); after a rejected save targetError and targetStale; saved (flash). Editors change the targets in the
+  table; path.js updates the deltas, totals, KPIs and bars as they type.
+*/-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <th:block th:replace="~{fragments/project :: crumbs('Target state')}"></th:block>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section class="project-head">
+            <div class="title">
+                <span class="key" th:text="|${project.key} · Path to production|">KEY</span>
+                <h1 class="h-sm">Target state · current vs target</h1>
+                <p class="summary">Estimated work and wait per step after the planned changes, and what that does to the lead time.</p>
+            </div>
+            <div class="row"><a class="btn sm" th:href="@{/p/{k}/path(k=${project.key})}">Open path map</a></div>
+        </section>
+
+        <section class="card" th:if="${plan == null}">
+            <div class="empty"><p>No path map yet. <a th:href="@{/p/{k}/path(k=${project.key})}">Start with the path map →</a></p></div>
+        </section>
+
+        <th:block th:if="${plan != null}" th:with="current=${plan.current},target=${plan.target}">
+            <section class="kpis" aria-label="Key figures">
+                <div class="card kpi">
+                    <span class="label">Release lead time</span>
+                    <span class="kpi-value"><th:block th:text="|${@pathFormat.days(current.lead)} → |">139 → </th:block><span data-live="lead" th:text="${@pathFormat.days(target.lead)}">83</span> <small>days</small></span>
+                    <span class="xs" data-live-delta="lead" th:classappend="${target.lead.compareTo(current.lead) < 0} ? 'ok-text' : 'muted'"
+                          th:text="|${@pathFormat.delta(target.lead.subtract(current.lead))} days|">−56 days</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Work time</span>
+                    <span class="kpi-value"><th:block th:text="|${@pathFormat.days(current.work)} → |">63 → </th:block><span data-live="work" th:text="${@pathFormat.days(target.work)}">50</span> <small>days</small></span>
+                    <span class="xs muted" data-live-delta="work" th:text="|${@pathFormat.delta(target.work.subtract(current.work))} days|">−13 days</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Wait time</span>
+                    <span class="kpi-value"><th:block th:text="|${@pathFormat.days(current.wait)} → |">76 → </th:block><span data-live="wait" th:text="${@pathFormat.days(target.wait)}">33</span> <small>days</small></span>
+                    <span class="xs" data-live-delta="wait" data-suffix=" days of queueing" th:classappend="${target.wait.compareTo(current.wait) < 0} ? 'ok-text' : 'muted'"
+                          th:text="|${@pathFormat.delta(target.wait.subtract(current.wait))} days of queueing|">−43 days</span>
+                </div>
+                <div class="card kpi">
+                    <span class="label">Flow efficiency</span>
+                    <span class="kpi-value"><th:block th:text="|${current.efficiency ?: '—'}% → |">45% → </th:block><span data-live="efficiency" th:text="|${target.efficiency ?: '—'}%|">60%</span></span>
+                    <span class="xs muted">Work ÷ lead time</span>
+                </div>
+            </section>
+
+            <section class="card" aria-label="Lead time">
+                <div class="card-head"><h2 class="h-sm">Lead time · current vs target</h2>
+                    <div class="row xs muted" style="gap: 14px"><span><span class="swatch work"></span> Work</span><span><span class="swatch wait"></span> Wait</span></div>
+                </div>
+                <div class="card-body stack">
+                    <div th:replace="~{:: compare('current', 'Current state', ${current}, ${current.lead.max(target.lead)})}"></div>
+                    <div th:replace="~{:: compare('target', 'Target state', ${target}, ${current.lead.max(target.lead)})}"></div>
+                </div>
+            </section>
+
+            <div class="banner ok" th:if="${saved}" th:text="${saved}" role="status">Saved</div>
+            <div class="banner danger" th:if="${targetError}" role="alert">
+                <span th:text="${targetError}">Error</span>
+                <span th:if="${targetStale}">Your entries are kept below and the figures show the map as it is now; save again to keep them.</span>
+            </div>
+
+            <section class="card" aria-label="Steps">
+                <div class="card-head"><h2 class="h-sm">Step by step · current vs target</h2>
+                    <span class="xs muted" th:if="${canEditPath and !plan.steps.isEmpty()}">Leave a target empty when the step stays as it is today.</span>
+                </div>
+                <div class="empty small" th:if="${plan.steps.isEmpty()}">No steps yet. <a th:href="@{/p/{k}/path(k=${project.key})}">Add them on the path map →</a></div>
+                <form method="post" th:unless="${plan.steps.isEmpty()}" th:action="@{/p/{k}/path/target(k=${project.key})}" data-guard data-path-target>
+                    <input type="hidden" name="rowVersion" th:value="${targetForm.rowVersion}">
+                    <div class="table-wrap">
+                        <table class="data path-targets">
+                            <thead>
+                            <tr><th>Step</th><th>Team</th><th>Current work / wait</th><th>Target work / wait</th><th style="text-align: right">Δ days</th><th>What changes</th>
+                                <th th:if="${canEditPath}"><span class="sr-only">Reset</span></th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="p, i : ${plan.steps}" th:with="r=${targetForm.row(p.step.id)}" th:classappend="${p.step.bottleneck} ? 'highlight'"
+                                th:attr="data-group=${p.isParallel ? p.partOf : p.number},data-work=${p.step.workDays},data-wait=${p.step.waitDays}">
+                                <td><span class="mono xs muted" th:text="${p.number}">1A</span> <span th:text="${p.step.title}">Requirements analysis</span>
+                                    <span class="xs muted" th:if="${p.isParallel}" th:text="|· parallel with ${p.partOf}|">· parallel</span></td>
+                                <td class="muted" th:text="${plan.lane(p.step.laneId)?.name}">Product</td>
+                                <td class="mono" th:text="|${@pathFormat.days(p.step.workDays)} / ${@pathFormat.days(p.step.waitDays)}|">5 / 7</td>
+                                <td class="mono" th:unless="${canEditPath}" th:text="|${@pathFormat.days(p.targetWork)} / ${@pathFormat.days(p.targetWait)}|">4 / 4</td>
+                                <td class="mono nowrap" th:if="${canEditPath}">
+                                    <input type="hidden" th:name="|targets[${i.index}].stepId|" th:value="${p.step.id}">
+                                    <input class="input sm path-days" data-target="work" inputmode="decimal" th:name="|targets[${i.index}].work|" th:value="${r.work}"
+                                           th:placeholder="${@pathFormat.days(p.step.workDays)}" th:attr="aria-label=|Target work of ${p.number}, days|"> /
+                                    <input class="input sm path-days" data-target="wait" inputmode="decimal" th:name="|targets[${i.index}].wait|" th:value="${r.wait}"
+                                           th:placeholder="${@pathFormat.days(p.step.waitDays)}" th:attr="aria-label=|Target wait of ${p.number}, days|">
+                                </td>
+                                <td class="mono" style="text-align: right" data-delta th:classappend="${p.delta.signum() < 0} ? 'ok-text' : (${p.delta.signum() > 0} ? 'danger-text' : 'muted')"
+                                    th:text="${@pathFormat.delta(p.delta)}">−4</td>
+                                <td class="small" th:unless="${canEditPath}" th:text="${p.step.targetChange ?: ''}">What changes</td>
+                                <td th:if="${canEditPath}">
+                                    <input class="input sm path-change" th:name="|targets[${i.index}].change|" th:value="${r.change}" maxlength="500"
+                                           placeholder="What changes?" th:attr="aria-label=|What changes in ${p.number}|">
+                                </td>
+                                <td th:if="${canEditPath}">
+                                    <button class="se-x" type="button" data-reset title="Back to today's estimate" th:attr="aria-label=|Reset ${p.number} to today|">↺</button>
+                                </td>
+                            </tr>
+                            </tbody>
+                            <tfoot>
+                            <tr>
+                                <th>Total lead time</th><th></th>
+                                <th class="mono" th:text="|${@pathFormat.days(current.work)} / ${@pathFormat.days(current.wait)} = ${@pathFormat.days(current.lead)}|">63 / 76 = 139</th>
+                                <th class="mono" data-live="total" th:text="|${@pathFormat.days(target.work)} / ${@pathFormat.days(target.wait)} = ${@pathFormat.days(target.lead)}|">50 / 33 = 83</th>
+                                <th class="mono" style="text-align: right" data-live="delta" th:text="${@pathFormat.delta(target.lead.subtract(current.lead))}">−56</th><th></th>
+                                <th th:if="${canEditPath}"></th>
+                            </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <div class="path-target-actions" th:if="${canEditPath}">
+                        <button class="btn primary" type="submit">Save targets</button>
+                        <button class="btn sm" type="button" data-reset-all>Reset all to today</button>
+                        <span class="xs muted" data-dirty hidden>Unsaved changes</span>
+                    </div>
+                    <p class="card-body xs muted">Parallel steps count once per group, with the group's longest step, so the total is not the sum of the rows.</p>
+                </form>
+            </section>
+        </th:block>
+    </main>
+</div>
+<!--/* One bar of the lead time chart: totals t, scaled to the longer of the two lead times. */-->
+<div class="path-compare" th:fragment="compare(name, label, t, scale)" th:attr="data-compare=${name}">
+    <span class="label" th:text="${label}">Current state</span>
+    <span class="path-bars big">
+        <span class="bar work" th:style="|width: ${@pathFormat.pct(t.work, scale)}%|" th:text="${@pathFormat.days(t.work)}">63</span><span class="bar wait"
+              th:style="|width: ${@pathFormat.pct(t.wait, scale)}%|" th:text="${@pathFormat.days(t.wait)}">76</span>
+    </span>
+    <strong th:text="|${@pathFormat.days(t.lead)} d|">139 d</strong>
+</div>
+</body>
+</html>

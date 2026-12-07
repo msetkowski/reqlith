@@ -10,11 +10,17 @@ import io.reqlith.model.dto.ApprovalRow
 import io.reqlith.model.dto.BaselineItem
 import io.reqlith.model.dto.BaselineRow
 import io.reqlith.model.dto.ChangeKind
+import io.reqlith.model.dto.CoveredRequirementOut
 import io.reqlith.model.dto.DocElement
 import io.reqlith.model.dto.ExportOptions
 import io.reqlith.model.dto.ItemChange
 import io.reqlith.model.dto.LinkRow
 import io.reqlith.model.dto.McpPrincipal
+import io.reqlith.model.dto.PathPhaseOut
+import io.reqlith.model.dto.PathScheduleOut
+import io.reqlith.model.dto.PathStepOut
+import io.reqlith.model.dto.PathToProduction
+import io.reqlith.model.dto.PathTotalsOut
 import io.reqlith.model.dto.PrdInput
 import io.reqlith.model.dto.ProjectDocument
 import io.reqlith.model.dto.ProjectRow
@@ -44,8 +50,11 @@ import io.reqlith.model.entity.Suggestion
 import io.reqlith.repository.McpAccessLog
 import io.reqlith.repository.McpReadModel
 import io.reqlith.service.CoverageColumn
+import io.reqlith.service.Estimate
+import io.reqlith.service.PathTotals
 import io.reqlith.service.PrdMarkdownWriter
 import io.reqlith.service.ProjectDiff
+import io.reqlith.service.StepTiming
 import io.reqlith.service.VerificationCoverage
 import io.reqlith.service.VerificationLinks
 import io.reqlith.spectest.CheckRules
@@ -268,7 +277,7 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
 
     @McpTool(
         name = "list_verification_specs",
-        description = "Verification specs of a project: SpecTest documents (rules, examples, probes) that cover its requirements, " +
+        description = "Verification specs of a project (the test scenarios): SpecTest documents (rules, examples, probes) that cover its requirements, " +
             "with problems and requirements changed since the spec was confirmed. They always refer to the working copy and are not versioned.",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
@@ -289,8 +298,10 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
 
     @McpTool(
         name = "get_verification_spec",
-        description = "One verification spec as SpecTest ${SpecTest.LANGUAGE_VERSION} text, with its problems, the requirements it covers " +
-            "and those changed since it was confirmed (earlier title and a diff of the description).",
+        description = "One verification spec as SpecTest ${SpecTest.LANGUAGE_VERSION} text and split into rules, examples (given, when, " +
+            "expect, or a cases table with one test case per row) and probes, ready to implement as tests. Lines marked natural are " +
+            "plain language to interpret. Also the covered requirements' current text, problems, and requirements changed since " +
+            "the spec was confirmed (earlier title and a diff of the description).",
         annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
     )
     fun getVerificationSpec(
@@ -311,12 +322,53 @@ class ReqlithMcpTools(private val read: McpReadModel, private val log: McpAccess
             source = spec.source,
             problems = analysis.problems.map { SpecProblem(it.line, it.column, it.rule, it.severity.name.lowercase(), it.message) },
             covers = covered.map { it.key },
+            requirements = covered.map { CoveredRequirementOut(it.key, it.type.name, it.title, it.body) },
             changedRequirements = changes.map { c ->
                 RequirementChangeOut(c.key, c.current.title, c.confirmed?.title, unified(c.key, c.confirmed?.body, c.current.body))
             },
+            structure = analysis.document?.let(McpSpecView::of),
             url = url("/p/${p.key}/verification/${spec.key}"),
         )
     }
+
+    @McpTool(
+        name = "get_path_to_production",
+        description = "The project's path to production: a planning map of phases, teams and steps with work and wait days, " +
+            "current and target lead time, what changes per step, and a schedule per step (start, work start and end day, current " +
+            "and target) for a Gantt chart or a tracker. Estimates for planning, not requirements; not part of the PRD. " +
+            "Parallel steps start together and count once per group, with the group's longest step.",
+        annotations = McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true),
+    )
+    fun getPathToProduction(@McpToolParam(description = "Project key") project: String, context: McpSyncRequestContext): PathToProduction =
+        tool("get_path_to_production") {
+            val p = read.project(project)
+            audit(context, "get_path_to_production", p.key, emptyMap())
+            val plan = read.pathPlan(p) ?: throw ValidationException("project", "${p.key} has no path to production map yet")
+            val approved = read.versions(p).filter { it.status == "APPROVED" }.mapNotNull { it.versionNo }.maxOrNull()
+            fun totals(t: PathTotals) = PathTotalsOut(t.lead, t.work, t.wait, t.efficiency, t.automated, t.mainSteps)
+            val current = plan.schedule(Estimate.CURRENT)
+            val target = plan.schedule(Estimate.TARGET)
+            fun timing(t: StepTiming) = PathScheduleOut(t.start, t.workStart, t.end)
+            PathToProduction(
+                project = p.key,
+                basedOnVersion = plan.map.versionNo,
+                newerApprovedVersion = approved?.takeIf { it > (plan.map.versionNo ?: 0) },
+                phases = plan.columns.map { PathPhaseOut(it.name, it.note) },
+                teams = plan.lanes.map { PathPhaseOut(it.name, it.description) },
+                current = totals(plan.current),
+                target = totals(plan.target),
+                steps = plan.steps.map { s ->
+                    PathStepOut(
+                        s.step.id, s.number, s.step.title, plan.columns.firstOrNull { it.id == s.step.columnId }?.name, plan.lane(s.step.laneId)?.name,
+                        s.step.automated, s.step.workDays, s.step.waitDays, s.step.waitReason, s.step.environment, s.step.bottleneck, s.partOf,
+                        s.step.targetWorkDays, s.step.targetWaitDays, s.delta, s.step.targetChange,
+                        timing(current.getValue(s.step.id)), timing(target.getValue(s.step.id)),
+                    )
+                },
+                note = "Days are estimates. Lead time sums each group of parallel steps once, with its longest step (work + wait).",
+                url = url("/p/${p.key}/path"),
+            )
+        }
 
     @McpTool(
         name = "list_versions",

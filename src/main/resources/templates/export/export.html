@@ -70,6 +70,18 @@
                         <button type="button" class="btn sm" th:data-copy="${elementUrlExample}">Copy</button></div>
                     <span class="hint">Any element: append <code>#KEY</code> to a version link, or use the "Copy link" button on the element.</span>
                 </div>
+                <div class="field">
+                    <span class="label">Verification specs</span>
+                    <div class="row"><input class="input mono sm" readonly th:value="${verificationUrl}" style="flex: 1" aria-label="Verification specs link">
+                        <button type="button" class="btn sm" th:data-copy="${verificationUrl}">Copy</button></div>
+                    <span class="hint">Specs are not versioned: links open the current spec.</span>
+                </div>
+                <div class="field" th:if="${specUrlExample != null}">
+                    <span class="label">Single verification spec</span>
+                    <div class="row"><input class="input mono sm" readonly th:value="${specUrlExample}" style="flex: 1" aria-label="Single verification spec link">
+                        <button type="button" class="btn sm" th:data-copy="${specUrlExample}">Copy</button></div>
+                    <span class="hint">Any spec: replace the key at the end, e.g. <code>VS-02</code>.</span>
+                </div>
             </div>
         </section>
 
@@ -118,7 +130,7 @@
             <div class="card-head">
                 <div class="stack tight"><h2>MCP server for agents <span class="badge info">Read-only</span></h2>
                     <p class="small muted">Agents can read projects, versions and reviews to assess quality, suggest improvements or build an ADO backlog
-                        with their own tools. Nothing can be changed through MCP; agents see only what the signed-in user can open,
+                        with their own tools, implement tests from the verification specs, or plan with the path to production. Nothing can be changed through MCP; agents see only what the signed-in user can open,
                         and get the latest approved version unless they ask for the draft.</p></div>
                 <a class="btn sm primary" th:href="@{/account/tokens}">Create access token</a>
             </div>

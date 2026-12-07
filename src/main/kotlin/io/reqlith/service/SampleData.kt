@@ -12,6 +12,7 @@ import io.reqlith.model.entity.Element
 import io.reqlith.model.entity.ElementType
 import io.reqlith.model.entity.LinkKind
 import io.reqlith.model.entity.MemberRole
+import io.reqlith.model.entity.PathStep
 import io.reqlith.model.entity.Priority
 import io.reqlith.model.entity.Project
 import io.reqlith.model.entity.TraceLink
@@ -43,6 +44,7 @@ class SampleData(
     private val reviews: ReviewService,
     private val baseline: BaselineService,
     private val verification: VerificationService,
+    private val paths: PathService,
     private val transactions: TransactionTemplate,
 ) {
     /** A test user of the dev realm (src/main/dev/keycloak); the id is the Keycloak subject. */
@@ -74,6 +76,7 @@ class SampleData(
         val requirements = transactions.execute { baselineRequirements() }!!
         transactions.execute { if (!exists(SHOP)) shop(requirements) }
         transactions.execute { if (!exists(PAYMENTS)) payments(requirements) }
+        transactions.execute { projects.all().firstOrNull { it.title == SHOP }?.takeIf { paths.map(it) == null }?.let(::shopPath) }
         // Members added to the samples later reach existing databases too.
         transactions.execute {
             projects.all().filter { it.title in MEMBERS }.forEach { project -> join(project, *MEMBERS.getValue(project.title).invoke(this)) }
@@ -252,6 +255,68 @@ class SampleData(
         val spec = verification.create(contrib1, project, "Payment status")
         verification.update(contrib1, project, spec.key, PAYMENTS_SPEC, spec.rowVersion)
         logger.info { "Sample data: project ${project.key} created (draft)" }
+    }
+
+    // ------------------------------------------------------------------ online shop: path to production (the design's map)
+
+    private fun shopPath(project: Project) {
+        val owner = ownerOf(project)
+        val map = paths.create(owner, project)
+        val plan = paths.plan(map)
+        fun column(name: String) = plan.columns.first { it.name == name }.id
+        fun lane(name: String) = plan.lanes.first { it.name == name }.id
+        fun step(
+            column: String,
+            lane: String,
+            title: String,
+            work: Int,
+            wait: Int,
+            target: Pair<Int, Int>?,
+            change: String? = null,
+            automated: Boolean = false,
+            bottleneck: Boolean = false,
+            parallelWith: PathStep? = null,
+            waitReason: String? = null,
+            environment: String? = null,
+        ): PathStep = paths.addStep(
+            owner,
+            project,
+            StepValues(
+                column(column), lane(lane), title, automated, work.toBigDecimal(), wait.toBigDecimal(), waitReason, environment, bottleneck, parallelWith?.id,
+                target?.first?.toBigDecimal(), target?.second?.toBigDecimal(), change,
+            ),
+        )
+        val requirements = "Requirements processing"
+        val analysis = step(requirements, "Product", "Requirements analysis", 5, 7, 4 to 4, "Acceptance criteria written as executable tests")
+        step(requirements, "UX", "User research & prototypes", 5, 3, 3 to 2, "Prototypes tested with the acceptance criteria", parallelWith = analysis)
+        step(
+            requirements,
+            "Architecture & Solution Design",
+            "Solution design & ADRs",
+            4,
+            6,
+            3 to 3,
+            "ADRs reviewed in the squads' rhythm",
+            parallelWith = analysis,
+        )
+        step("Review", "Product", "Requirements review", 3, 5, 3 to 3, "Review with squads as requirements land")
+        val build = step("Develop", "Development", "Build & unit test", 20, 0, 20 to 0, "No change", automated = true)
+        step("Develop", "UX", "Design reviews with squads", 4, 2, null, parallelWith = build)
+        step("Develop", "Architecture & Solution Design", "Architecture & API reviews", 3, 4, null, parallelWith = build)
+        step("Develop", "QA", "Test automation with squads", 6, 1, null, parallelWith = build)
+        step("Develop", "Security", "Threat modelling", 2, 5, null, parallelWith = build)
+        step("Develop", "Development", "Functional test", 10, 2, 8 to 0, "Regression suite runs on every merge", automated = true)
+        val test = "Test & harden"
+        step(
+            test, "QA", "Integration test (SIT)", 8, 12, 3 to 2, "Integration tests in squad pipelines", bottleneck = true,
+            waitReason = "Queued for the shared SIT environment; defects found here go back to squads late in the cycle.", environment = "SIT (shared)",
+        )
+        step(test, "Security", "Security review", 5, 15, 2 to 4, "SAST/DAST scans in pipeline", bottleneck = true)
+        step(test, "QA", "Performance test", 4, 8, 2 to 3, "Load test stage in pipeline")
+        step(test, "Product", "User acceptance", 6, 10, 6 to 8, "Regular demos with business users")
+        step("Release", "Operations", "Change approval", 1, 14, 1 to 8, "Standard change, auto-approved", bottleneck = true)
+        step("Release", "Operations", "Deploy to prod", 1, 3, 1 to 1, "Pipeline deploy")
+        logger.info { "Sample data: path map for ${project.key} created" }
     }
 
     // ------------------------------------------------------------------ helpers

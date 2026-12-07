@@ -30,23 +30,48 @@
         <a th:href="@{/p/{k}/export(k=${project.key})}" th:attr="aria-current=${active == 'export'} ? 'page' : null">Export, links &amp; MCP</a>
         <a th:href="@{/p/{k}/people(k=${project.key})}" th:attr="aria-current=${active == 'people'} ? 'page' : null">People</a>
     </nav>
-    <div class="sidenav-label">Specification</div>
-    <nav class="sections" aria-label="Specification sections">
-        <a th:each="s : ${sections}" th:href="${s.href}" th:attr="aria-current=${active == s.id} ? 'page' : null">
-            <span th:text="${s.label}">Section</span>
-            <span class="count" th:if="${s.count != null}" th:text="${s.count}">0</span>
-        </a>
-    </nav>
-    <div class="sidenav-label sidenav-group">Verification</div>
-    <nav class="sections" aria-label="Verification">
-        <a th:href="@{/p/{k}/verification(k=${project.key})}" th:attr="aria-current=${active == 'verification'} ? 'page' : null">
-            <span>Verification specs</span>
-            <span class="count" th:text="${verificationCount}">2</span>
-        </a>
-        <a th:href="@{/p/{k}/verification/coverage(k=${project.key})}" th:attr="aria-current=${active == 'coverage'} ? 'page' : null">
-            <span>Coverage matrix</span>
-        </a>
-    </nav>
+    <!--/*
+      Collapsible groups: the group holding the current page is open; the others keep the state the person left them in
+      (app.js, per browser). Without a group page, Specification starts open.
+    */-->
+    <th:block th:with="inSpec=${#lists.contains(sections.![id], active)},
+                       inVerification=${active == 'verification' or active == 'coverage'},
+                       inPath=${active == 'path-map' or active == 'path-target'}">
+    <details class="nav-group" data-nav-group="specification"
+             th:attr="open=${inSpec or (!inVerification and !inPath)} ? 'open' : null,data-active=${inSpec}">
+        <summary class="sidenav-label">Specification</summary>
+        <nav class="sections" aria-label="Specification sections">
+            <a th:each="s : ${sections}" th:href="${s.href}" th:attr="aria-current=${active == s.id} ? 'page' : null">
+                <span th:text="${s.label}">Section</span>
+                <span class="count" th:if="${s.count != null}" th:text="${s.count}">0</span>
+            </a>
+        </nav>
+    </details>
+    <details class="nav-group" data-nav-group="verification" th:attr="open=${inVerification} ? 'open' : null,data-active=${inVerification}">
+        <summary class="sidenav-label">Verification <span class="count" th:text="${verificationCount}">2</span></summary>
+        <nav class="sections" aria-label="Verification">
+            <a th:href="@{/p/{k}/verification(k=${project.key})}" th:attr="aria-current=${active == 'verification'} ? 'page' : null">
+                <span>Verification specs</span>
+                <span class="count" th:text="${verificationCount}">2</span>
+            </a>
+            <a th:href="@{/p/{k}/verification/coverage(k=${project.key})}" th:attr="aria-current=${active == 'coverage'} ? 'page' : null">
+                <span>Coverage matrix</span>
+            </a>
+        </nav>
+    </details>
+    <details class="nav-group" data-nav-group="path" th:attr="open=${inPath} ? 'open' : null,data-active=${inPath}">
+        <summary class="sidenav-label">Path to Production <span class="count" th:if="${pathStepCount > 0}" th:text="${pathStepCount}">10</span></summary>
+        <nav class="sections" aria-label="Path to Production">
+            <a th:href="@{/p/{k}/path(k=${project.key})}" th:attr="aria-current=${active == 'path-map'} ? 'page' : null">
+                <span>Path Map</span>
+                <span class="count" th:if="${pathStepCount > 0}" th:text="|${pathStepCount} steps|">10 steps</span>
+            </a>
+            <a th:href="@{/p/{k}/path/target(k=${project.key})}" th:attr="aria-current=${active == 'path-target'} ? 'page' : null">
+                <span>Target state</span>
+            </a>
+        </nav>
+    </details>
+    </th:block>
 </aside>
 
 <!--/* Project title block with key, state and actions. */-->
