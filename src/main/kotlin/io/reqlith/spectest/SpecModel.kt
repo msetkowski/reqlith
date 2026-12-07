@@ -18,6 +18,13 @@ data class TraceRef(val text: String, val isRequirement: Boolean, val at: Pos)
 sealed interface Section {
     /** The rule or probe identifier, or the example's title. */
     val name: String
+
+    /** "rule", "example" or "probe", as written. */
+    val kind: String get() = when (this) {
+        is RuleSection -> "rule"
+        is ExampleSection -> "example"
+        is ProbeSection -> "probe"
+    }
     val covers: List<TraceRef>
     val at: Pos
 }

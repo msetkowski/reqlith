@@ -60,6 +60,7 @@
   --diff-removed-bg: #FCEDEB;
   --diff-ins: #CDEBD6;
   --diff-del: #F6CFCB;
+  --code-symbol: #7A3E9D;
   --shadow: rgba(21, 23, 28, .12);
   --shadow-soft: rgba(21, 23, 28, .06);
 
@@ -104,6 +105,7 @@
   --diff-removed-bg: #2E1A19;
   --diff-ins: #1F4D30;
   --diff-del: #5A2622;
+  --code-symbol: #CDA4F0;
   --shadow: rgba(0, 0, 0, .5);
   --shadow-soft: rgba(0, 0, 0, .3);
   color-scheme: dark;
@@ -143,7 +145,8 @@
     --diff-removed-bg: #2E1A19;
     --diff-ins: #1F4D30;
     --diff-del: #5A2622;
-    --shadow: rgba(0, 0, 0, .5);
+    --code-symbol: #CDA4F0;
+  --shadow: rgba(0, 0, 0, .5);
     --shadow-soft: rgba(0, 0, 0, .3);
     color-scheme: dark;
   }
@@ -408,6 +411,42 @@ table.data a.cell-link .name { font-weight: 600; }
 /* ---------------------------------------------------------------- htmx */
 .htmx-indicator { opacity: 0; transition: opacity 150ms; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+
+/* Verification specs: SpecTest text editor (transparent textarea over highlighted text) */
+.spec-editor { overflow: hidden; }
+.spec-code { display: flex; max-height: 72vh; min-height: 420px; overflow: auto; background: var(--surface); }
+.spec-gutter, .spec-highlight, .spec-editor textarea {
+  margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 22px; tab-size: 2; white-space: pre;
+}
+.spec-gutter { flex: none; padding: 12px 10px 12px 12px; min-width: 44px; text-align: right; color: var(--muted); background: var(--page);
+  border-right: 1px solid var(--line); user-select: none; }
+.spec-layers { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.spec-highlight { padding: 12px 16px; color: var(--ink); pointer-events: none; }
+.spec-editor textarea {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 12px 16px; border: 0; resize: none; overflow: auto;
+  background: transparent; color: transparent; caret-color: var(--ink); outline: none;
+}
+.spec-editor textarea::selection { background: var(--accent-soft); color: transparent; }
+.spec-editor:has(textarea) .spec-code { overflow: hidden; height: 72vh; }
+.spec-editor:has(textarea:focus) { border-color: var(--accent); }
+.tk-kw { color: var(--accent-strong); font-weight: 500; }
+.tk-str { color: var(--ok); }
+.tk-num { color: var(--warn); }
+.tk-sym, .tk-req { color: var(--code-symbol); }
+.tk-op { color: var(--accent-strong); }
+.tk-com { color: var(--muted); font-style: italic; }
+.tk-ph { color: var(--accent-strong); background: var(--accent-soft); border-radius: 3px; }
+.spec-problems, .spec-outline { list-style: none; margin: 0; padding: 4px 0; max-height: 360px; overflow: auto; }
+.spec-problems button, .spec-outline button {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 6px 16px; border: 0; background: none; text-align: left;
+  font: inherit; font-size: 13px; color: var(--ink); cursor: pointer;
+}
+.spec-problems button:hover, .spec-outline button:hover { background: var(--page); }
+.spec-outline .mono.xs.muted:first-child { width: 52px; flex: none; }
+.spec-outline li > div { padding: 0 16px 6px 76px; }
+.spec-help p { margin: 0 0 10px; }
+.spec-help pre { margin: 0; padding: 10px 12px; border-radius: var(--radius-s); background: var(--page); overflow-x: auto; }
+.danger-text { color: var(--danger); }
 
 @media (max-width: 720px) {
   .page { padding: 20px 16px 32px; }

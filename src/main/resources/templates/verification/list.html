@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="|Verification · ${project.title}|">Verification</title>
+</head>
+<body>
+<!--/* Verification specs of a project. Model: rows (VerificationRow), canEditSpecs, optional error and newTitle. */-->
+<nav layout:fragment="crumbs" class="crumbs" aria-label="Breadcrumb">
+    <th:block th:replace="~{fragments/project :: crumbs('Verification')}"></th:block>
+</nav>
+<div class="workbench" layout:fragment="content">
+    <aside th:replace="~{fragments/project :: sidenav}"></aside>
+    <main class="content">
+        <section th:replace="~{fragments/project :: head}"></section>
+
+        <section class="card">
+            <div class="card-head">
+                <h2>Verification specs</h2>
+                <span class="small muted" th:text="|SpecTest ${specTestVersion}|">SpecTest 0.5</span>
+            </div>
+            <div class="card-body small muted" style="border-bottom: 1px solid var(--line)">
+                Rules, examples and probes written in SpecTest that cover this project's requirements. They always refer to the
+                latest working copy and are not part of approved versions, so they can be changed in any state.
+            </div>
+            <div class="empty" th:if="${rows.isEmpty()}">No verification specs yet.</div>
+            <div class="table-wrap" th:unless="${rows.isEmpty()}">
+                <table class="data" style="min-width: 640px">
+                    <thead>
+                    <tr><th>ID</th><th>Title</th><th>Sections</th><th>Covers</th><th>State</th><th>Modified</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="r : ${rows}">
+                        <td class="mono muted" th:text="${r.spec.key}">VS-01</td>
+                        <td><a th:href="@{/p/{k}/verification/{s}(k=${project.key},s=${r.spec.key})}" style="text-decoration: none; font-weight: 500"
+                               th:text="${r.spec.title}">Title</a></td>
+                        <td class="small muted" th:text="${r.sections ?: '—'}">2 rules · 1 example · 0 probes</td>
+                        <td class="mono xs" th:text="${r.requirementKeys.isEmpty()} ? '—' : ${#strings.listJoin(r.requirementKeys, ', ')}">FR-01</td>
+                        <td>
+                            <span class="badge approved" th:if="${r.spec.problemCount == 0}">Valid</span>
+                            <span class="badge danger" th:unless="${r.spec.problemCount == 0}"
+                                  th:text="${r.spec.problemCount == 1} ? '1 problem' : |${r.spec.problemCount} problems|">2 problems</span>
+                        </td>
+                        <td class="muted" th:text="${@formats.date(r.spec.updatedAt)}">date</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card" th:if="${canEditSpecs}">
+            <div class="card-head"><h2 class="h-sm">New verification spec</h2></div>
+            <form class="card-body stack" method="post" th:action="@{/p/{k}/verification(k=${project.key})}">
+                <div class="banner danger" th:if="${error}" th:text="${error.message}" role="alert">Error</div>
+                <div class="field">
+                    <label for="title">Title <span class="req">*</span></label>
+                    <input class="input" id="title" name="title" required maxlength="300" th:value="${newTitle}"
+                           placeholder="e.g. Cart: discounts and shipping">
+                </div>
+                <div><button class="btn primary" type="submit">Create and edit</button></div>
+            </form>
+        </section>
+    </main>
+</div>
+</body>
+</html>
