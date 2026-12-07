@@ -84,8 +84,12 @@
     var td = document.createElement("td");
     td.setAttribute("data-col", col);
     td.setAttribute("data-side", side);
-    td.innerHTML = '<input class="input sm mono" aria-label="' + (side === "in" ? "Input value" : "Expected value") + '" name="cases.rows[' +
-      rowIndex + "]." + side + "[" + col + ']">';
+    // Built with DOM methods: the indexes come from attributes on the page and must not be parsed as HTML.
+    var input = document.createElement("input");
+    input.className = "input sm mono";
+    input.setAttribute("aria-label", side === "in" ? "Input value" : "Expected value");
+    input.name = "cases.rows[" + rowIndex + "]." + side + "[" + col + "]";
+    td.appendChild(input);
     return td;
   }
 
