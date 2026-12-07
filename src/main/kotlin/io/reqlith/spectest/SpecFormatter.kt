@@ -56,15 +56,23 @@ internal object SpecFormatter {
         head("probe ${probe.name}", probe.covers)
         given(probe.given)
         actions(probe.actions)
-        probe.vary.forEach { append(I1).append("vary ").append(it.path.text).append(' ').append(variation(it.variation)).append('\n') }
-        probe.checks.forEach { check ->
-            append(I1).append("check ")
-            when (check) {
-                is CheckRules -> append("rules ").append(check.names.joinToString(", ") { it.text })
-                is CheckExpression -> append(expression(check.expression))
-            }
-            append('\n')
-        }
+        probe.vary.forEach { append(I1).append(vary(it)).append('\n') }
+        probe.checks.forEach { append(I1).append(check(it)).append('\n') }
+    }
+
+    fun vary(vary: Vary): String = "vary " + vary.path.text + " " + variation(vary.variation)
+
+    fun check(check: Check): String = "check " + when (check) {
+        is CheckRules -> "rules " + check.names.joinToString(", ") { it.text }
+        is CheckExpression -> expression(check.expression)
+    }
+
+    /** A statement on one line; a conditional as "if … then … else …". */
+    fun statement(statement: Statement): String = when (statement) {
+        is Assertion -> expression(statement.expression)
+
+        is Conditional -> "if ${expression(statement.condition)} then ${expression(statement.then)}" +
+            statement.otherwise?.let { " else ${expression(it)}" }.orEmpty()
     }
 
     private fun StringBuilder.head(title: String, covers: List<TraceRef>) {
@@ -76,14 +84,13 @@ internal object SpecFormatter {
     private fun StringBuilder.given(given: List<GivenLine>) {
         if (given.isEmpty()) return
         append(I1).append("given:\n")
-        given.forEach { line ->
-            append(I2)
-            when (line) {
-                is Assignment -> append(line.path.text).append(" = ").append(value(line.value))
-                is GivenText -> append(line.text)
-            }
-            append('\n')
-        }
+        given.forEach { append(I2).append(given(it)).append('\n') }
+    }
+
+    /** One given line: an assignment or plain text. */
+    fun given(line: GivenLine): String = when (line) {
+        is Assignment -> line.path.text + " = " + value(line.value)
+        is GivenText -> line.text
     }
 
     private fun StringBuilder.actions(actions: List<Action>) {
@@ -114,7 +121,8 @@ internal object SpecFormatter {
         }
     }
 
-    private fun cell(value: Value?): String = value?.let(::value) ?: "*"
+    /** A cases table cell; "*" is any value. */
+    fun cell(value: Value?): String = value?.let(::value) ?: "*"
 
     private fun StringBuilder.statement(statement: Statement, indent: String) {
         when (statement) {

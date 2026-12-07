@@ -42,6 +42,9 @@ data class StepGroup(val head: PlannedStep, val parallels: List<PlannedStep>) {
     fun longest(estimate: Estimate): PlannedStep = steps.maxBy { it.total(estimate) }
 }
 
+/** When a step waits and works, in days from the start of the path: it waits from [start] and works from [workStart] to [end]. */
+data class StepTiming(val start: BigDecimal, val workStart: BigDecimal, val end: BigDecimal)
+
 /** Lead time and its parts for one estimate; [efficiency] is work ÷ lead time in percent (null without steps). */
 data class PathTotals(val lead: BigDecimal, val work: BigDecimal, val wait: BigDecimal, val automated: Int, val mainSteps: Int, val bottlenecks: Int) {
     val efficiency: Int? get() = if (lead.signum() == 0) null else work.multiply(BigDecimal(100)).divide(lead, 0, RoundingMode.HALF_UP).toInt()
@@ -92,6 +95,23 @@ class PathPlan(val map: PathMap, val columns: List<PathColumn>, val lanes: List<
             mainSteps = groups.size,
             bottlenecks = steps.count { it.step.bottleneck },
         )
+    }
+
+    /**
+     * The path as a schedule (e.g. for a Gantt chart): groups run one after another, each starting when the previous
+     * group's longest step ends; the steps of a group start together.
+     */
+    fun schedule(estimate: Estimate): Map<UUID, StepTiming> {
+        var start = BigDecimal.ZERO
+        val timings = LinkedHashMap<UUID, StepTiming>()
+        groups.forEach { group ->
+            group.steps.forEach { s ->
+                val workStart = start + s.wait(estimate)
+                timings[s.step.id] = StepTiming(start, workStart, workStart + s.work(estimate))
+            }
+            start += group.longest(estimate).total(estimate)
+        }
+        return timings
     }
 
     val current: PathTotals get() = totals(Estimate.CURRENT)

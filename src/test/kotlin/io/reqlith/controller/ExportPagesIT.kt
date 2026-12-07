@@ -9,6 +9,7 @@ import io.reqlith.model.entity.Priority
 import io.reqlith.service.ElementService
 import io.reqlith.service.ProjectService
 import io.reqlith.service.ReviewService
+import io.reqlith.service.VerificationService
 import io.reqlith.support.Fixtures
 import io.reqlith.support.IntegrationTest
 import io.reqlith.support.TestUsers
@@ -37,6 +38,7 @@ class ExportPagesIT(
     @Autowired private val elements: ElementService,
     @Autowired private val reviews: ReviewService,
     @Autowired private val jdbc: JdbcClient,
+    @Autowired private val verification: VerificationService,
 ) {
     private fun login(user: ReqlithOidcUser) = oidcLogin().oidcUser(user)
 
@@ -173,6 +175,21 @@ class ExportPagesIT(
         mvc.get("/p/$key/draft") { with(login(owner)) }.andExpect {
             content { string(containsString("PAY-2291 epic")) }
             content { string(containsString("Feature 48120")) }
+        }
+    }
+
+    @Test
+    fun `the links card links to the verification specs, and the tools list is complete`() {
+        val (key, owner) = approvedProjectWithChanges()
+        mvc.get("/p/$key/export") { with(login(owner)) }.andExpect {
+            content { string(containsString("""value="http://localhost:8080/p/$key/verification"""")) }
+            content { string(not(containsString("Single verification spec"))) }
+            content { string(containsString("get_verification_spec")) }
+            content { string(containsString("get_path_to_production")) }
+        }
+        verification.create(owner, projects.get(key), "Refunds")
+        mvc.get("/p/$key/export") { with(login(owner)) }.andExpect {
+            content { string(containsString("""value="http://localhost:8080/p/$key/verification/VS-01"""")) }
         }
     }
 }

@@ -145,6 +145,10 @@ class McpServerIT(
 
         val detail = mcp.call("get_verification_spec", "project" to key, "key" to "vs-01").text()
         assertContains(detail, "  covers FR-01\\nrule refund:")
+        assertContains(detail, "\"requirements\":[{\"key\":\"FR-01\",\"type\":\"FR\",\"title\":\"Request refund\",\"description\":\"Refund within 45 days\"}]")
+        assertContains(detail, "\"structure\":{\"intent\":")
+        assertContains(detail, "\"rules\":[{\"name\":\"refund\",\"covers\":[],\"statements\":[{\"text\":\"refund.days <= 30\",\"natural\":false}]}]")
+        assertContains(detail, "{\"name\":\"Late refund\",\"covers\":[],\"given\":[],\"actions\":[\"ask after 20 days\"],\"expect\":[{\"text\":")
         assertContains(detail, "\"titleBefore\":\"Request refund\"")
         assertContains(detail, "-Refund within 30 days")
         assertContains(detail, "+Refund within 45 days")
@@ -184,6 +188,11 @@ class McpServerIT(
         assertContains(path, "\"number\":\"1B\",\"title\":\"Test automation\",\"phase\":\"Develop\",\"team\":\"QA\"")
         assertContains(path, "\"parallelWith\":\"1A\"")
         assertContains(path, "\"targetDeltaDays\":-16.0,\"whatChanges\":\"Smaller increments\"")
+        assertContains(path, "\"id\":\"${build.id}\",\"number\":\"1A\"")
+        assertContains(
+            path,
+            "\"currentSchedule\":{\"startDay\":0,\"workStartDay\":1.0,\"endDay\":7.0},\"targetSchedule\":{\"startDay\":0,\"workStartDay\":1.0,\"endDay\":7.0}",
+        )
     }
 
     @Test

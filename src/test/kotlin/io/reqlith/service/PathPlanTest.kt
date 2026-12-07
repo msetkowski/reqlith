@@ -90,4 +90,22 @@ class PathPlanTest {
         assertEquals("0", PathPlan.days(BigDecimal("0.0")))
         assertEquals("0.5", PathPlan.days(BigDecimal("0.50")))
     }
+
+    @Test
+    fun `the schedule runs groups one after another and starts the steps of a group together`() {
+        val plan = PathPlan(map, columns, lanes, steps)
+        val current = plan.schedule(Estimate.CURRENT)
+        fun at(title: String, timings: Map<UUID, StepTiming> = current) = timings.getValue(plan.steps.first { it.step.title == title }.step.id)
+        fun timing(start: Int, workStart: Int, end: Int) = StepTiming(BigDecimal(start), BigDecimal(workStart), BigDecimal(end))
+
+        assertEquals(timing(0, 3, 8), at("User research & prototypes"))
+        assertEquals(timing(12, 17, 20), at("Requirements review"), "starts when the longest step of group 1 (12 days) ends")
+        assertEquals(timing(20, 21, 27), at("Test automation with squads"))
+        assertEquals(timing(40, 42, 52), at("Functional test"))
+        assertEquals(BigDecimal(139), at("Deploy to prod").end)
+
+        val target = plan.schedule(Estimate.TARGET)
+        assertEquals(timing(52, 54, 57), at("Integration test (SIT)", target))
+        assertEquals(BigDecimal(124), at("Deploy to prod", target).end, "SIT is 15 days shorter")
+    }
 }

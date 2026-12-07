@@ -269,8 +269,8 @@ agents that assess requirements, suggest improvements or build a backlog with th
 | `get_review_status` | reviewers, decisions, open suggestions |
 | `get_external_links`, `list_roles` | JIRA / ADO references, shared roles |
 | `list_baseline_requirements` | the NFR baseline, optionally by category or text |
-| `list_verification_specs`, `get_verification_spec` | verification specs (SpecTest text, problems, covered and changed requirements) |
-| `get_path_to_production` | the path map: phases, teams, steps with work and wait days, current and target lead time |
+| `list_verification_specs`, `get_verification_spec` | verification specs to implement as tests: SpecTest text and its rules, examples (with cases tables) and probes as parts, the covered requirements' text, problems and changed requirements |
+| `get_path_to_production` | the path map: phases, teams, steps with work and wait days, current and target lead time, and a schedule per step for a Gantt chart or tracker |
 
 - **Approved by default:** tools return the latest approved version unless `version` is `"2"`, `"3-rc1"` or
   `"draft"`, so agents never build on unreviewed work by accident.
