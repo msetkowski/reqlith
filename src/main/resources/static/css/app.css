@@ -266,6 +266,7 @@ body:has(.workbench) .app-header { position: sticky; top: 0; z-index: 30; }
 /* ---------------------------------------------------------------- surfaces */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
 .card-pad { padding: 16px; }
+[data-reveal][hidden], .card[hidden] { display: none; }
 .card-head {
   display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
   padding: 14px 16px; border-bottom: 1px solid var(--line);

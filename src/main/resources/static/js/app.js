@@ -23,6 +23,25 @@
     });
   });
 
+  // <button data-reveal="id"> shows the hidden element with that id (a form kept out of the way until needed) and
+  // hides itself; <button data-conceal="id"> inside it hides it again and brings the reveal button back.
+  document.addEventListener("click", function (event) {
+    var reveal = event.target.closest("[data-reveal]");
+    var conceal = event.target.closest("[data-conceal]");
+    var id = reveal ? reveal.getAttribute("data-reveal") : conceal ? conceal.getAttribute("data-conceal") : null;
+    var target = id && document.getElementById(id);
+    if (!target) return;
+    var opener = document.querySelector('[data-reveal="' + id + '"]');
+    target.hidden = !reveal;
+    if (opener) opener.hidden = !!reveal;
+    if (reveal) {
+      var field = target.querySelector("input, select, textarea");
+      if (field) field.focus();
+    } else if (opener) {
+      opener.focus();
+    }
+  });
+
   // The theme picked in the account menu (data-theme on <html>), else the OS preference.
   function darkTheme() {
     var theme = document.documentElement.getAttribute("data-theme");

@@ -75,6 +75,18 @@ class ProjectPagesIT(
             content { string(containsString("""class="ref" rel="noopener noreferrer"><code>${sr.key}</code>""")) }
             content { string(containsString("SC-09 (missing)")) }
         }
+        mvc.get("/p/$key/roles") { with(login(owner)) }.andExpect {
+            content { string(containsString("""data-reveal="add-role">Add a role""")) }
+            content { string(containsString("""id="add-role" hidden="hidden"""")) }
+        }
+        mvc.post("/p/$key/roles") {
+            with(login(owner))
+            with(csrf())
+            param("name", "")
+        }.andExpect {
+            content { string(containsString("""id="add-role">""")) }
+            content { string(containsString("""data-reveal="add-role" hidden="hidden"""")) }
+        }
         mvc.get("/p/$key/draft") { with(login(reader)) }.andExpect {
             status { isOk() }
             content { string(not(containsString("New element"))) }
