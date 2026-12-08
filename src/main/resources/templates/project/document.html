@@ -38,7 +38,6 @@
             </section>
             <div class="banner ok" th:if="${version.status.name() == 'APPROVED'}">
                 <span th:text="|${version.label} was approved on ${@formats.dateTime(version.closedAt)} and never changes.|">Approved</span>
-                <span class="mono xs" th:text="|sha256 ${#strings.substring(version.contentHash, 0, 12)}…|">hash</span>
             </div>
             <div class="banner warn" th:unless="${version.status.name() == 'APPROVED'}"
                  th:text="|Review candidate submitted ${@formats.dateTime(version.submittedAt)} by ${submittedBy?.displayName}. Status: ${version.status.label}.|">
